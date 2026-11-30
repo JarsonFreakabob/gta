@@ -1,0 +1,83 @@
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs';
+import {readMount} from './storage.mjs';
+
+const scope = new URL(self.registration.scope).pathname;
+const gamePrefix = scope + 'game/';
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+
+async function localFile(root, path) {
+  const parts = pathParts(path);
+  let directory = root;
+  for (const part of parts.slice(0, -1)) directory = await directory.getDirectoryHandle(part);
+  return (await directory.getFileHandle(parts.at(-1))).getFile();
+}
+function errorResponse(status, message) {
+  return new Response(message, {status, headers:{...isolationHeaders, 'Content-Type':'text/plain; charset=utf-8'}});
+}
+async function serveGame(request, url) {
+  const remaining = url.pathname.slice(gamePrefix.length);
+  const slash = remaining.indexOf('/');
+  if (slash < 0) return errorResponse(404, 'Invalid game URL. Return to the launcher.');
+  const id = remaining.slice(0, slash);
+  let path = remaining.slice(slash + 1) || 'index.html';
+  if (path === '__support/') path = '__support/index.html';
+  const mountPath = gamePrefix + id + '/';
+  try {
+    pathParts(path);
+    const record = await readMount();
+    if (!record || record.id !== id) return errorResponse(410, 'Folder disconnected or changed. Return to ' + scope + ' and select it again.');
+    if (await record.handle.queryPermission({mode:'read'}) !== 'granted') {
+      return errorResponse(403, 'Folder permission expired. Return to ' + scope + ' and reconnect the folder.');
+    }
+    if (path === 'log' && request.method === 'POST') return new Response(null, {status:204, headers:isolationHeaders});
+    if (path === 'data/batch' && request.method === 'POST') {
+      if (Number(request.headers.get('Content-Length')) > 1024 * 1024) return errorResponse(413, 'Batch request too large');
+      const body = await request.text();
+      if (body.length > 1024 * 1024) return errorResponse(413, 'Batch request too large');
+      return await batchResponse(JSON.parse(body), name => localFile(record.handle, 'data/' + name));
+    }
+    if (!['GET','HEAD'].includes(request.method)) return errorResponse(405, 'Unsupported local request method');
+    // Upstream support tools are bundled as static files, then scoped to this local game.
+    let file;
+    if (path.startsWith('__support/')) {
+      const supportPath = path === '__support/' ? '__support/index.html' : path;
+      const response = await fetch(new URL(scope + supportPath, self.location.origin));
+      if (!response.ok) return errorResponse(404, 'Support file missing');
+      file = await response.blob();
+    } else {
+      file = await localFile(record.handle, path);
+    }
+    if (/\.(?:html|js|mjs|css)$/.test(path) || path === '__support/') {
+      let source = rewriteSource(await file.text(), mountPath);
+      if (path.startsWith('__support/')) {
+        source = source.replace(/(["'])\/(?=\?|["'])/g, '$1' + mountPath);
+      }
+      if (path === 'index.html') {
+        const guard = `<script>if(!crossOriginIsolated){location.replace(${JSON.stringify(scope)}+'?isolation=failed');}</script>`;
+        source = source.replace(/<head(?:\s[^>]*)?>/i, head => head + guard);
+      }
+      file = new Blob([source]);
+    }
+    const response = fileResponse(file, request, mimeType(path === '__support/' ? 'index.html' : path));
+    // Selected asset code can run locally but cannot send game data to third-party services.
+    response.headers.set('Content-Security-Policy', "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; object-src 'none'");
+    return response;
+  } catch (error) {
+    const status = error.name === 'NotFoundError' ? 404 : error.name === 'NotAllowedError' ? 403 : 400;
+    return errorResponse(status, `Cannot read local asset ${path}: ${error.message}. Return to ${scope} to select the complete project asset folder.`);
+  }
+}
+async function withIsolation(request) {
+  const response = await fetch(request);
+  if (response.type === 'opaque' || response.status === 0) return response;
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(isolationHeaders)) headers.set(key, value);
+  return new Response(response.body, {status:response.status, statusText:response.statusText, headers});
+}
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith(gamePrefix)) event.respondWith(serveGame(event.request, url));
+  else if (url.pathname.startsWith(scope)) event.respondWith(withIsolation(event.request));
+});

@@ -1,0 +1,61 @@
+# Grand V: local-folder player for GitHub Pages
+
+This static website lets you choose this project's **extracted browser-game folder** and play with files read directly from your computer. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
+
+## Publish
+
+1. Extract this ZIP.
+2. Put its contents at the root of a GitHub repository. `index.html`, `sw.js`, `core.mjs`, `storage.mjs`, `app.mjs`, `style.css`, `.nojekyll`, and `__support/` must be together. Upload the extracted files, not the ZIP itself. Keep `.nojekyll` (including its leading dot).
+3. Under **Settings → Pages**, choose **Deploy from a branch**, select your branch and **/(root)**, and save.
+4. Open the resulting HTTPS Pages URL in current desktop Chrome or Edge. It reloads once to enable shared memory.
+5. Click **Choose game folder**, select the extracted `playgta5.com` folder (or its installation parent), grant read access, and click **Play**.
+
+Works at either `https://USERNAME.github.io/REPOSITORY/` or a root/custom-domain deployment. There is no npm install or build step. The `tests/` folder can be omitted when uploading.
+
+## Required local folder
+
+```
+playgta5.com/
+  index.html
+  b/<build-id>/
+    loader.js
+    io_worker.js
+    wgpu_worker.js
+    game.js
+    game.wasm
+    ...all other engine, shader and title assets...
+  data/
+    manifest.json
+    ...all game data from every release part...
+```
+
+Use the browser asset snapshot from https://github.com/gudeakhil/playgta5v2 and extract every required release archive. A standard PC GTA V installation, a ZIP, the source repository alone, or a chunked Cloudflare export is not a complete compatible folder. Initial checks validate the layout and main engine files, not the integrity of the entire 21 GB dataset; use the source project's verifier for a full checksum check.
+
+## How it works
+
+The browser stores a read-only folder handle in IndexedDB. A service worker serves files under this website's `game/<session>/` routes, implements HTTP byte ranges and the game's batch endpoint, and adds the COOP/COEP headers required by shared WebAssembly memory. Only requested slices of large files are read. Runtime source responses adapt the engine's absolute asset URLs to the repository prefix without modifying your files. The bundled upstream support tools retain their controller and touch helpers.
+
+The Play button sets `nocache=1` to avoid the engine duplicating local asset data into its own disk cache. Game saves still use the engine's browser storage. Do not clear site data if you need those saves. Moving to another domain changes the save-storage origin.
+
+Folder access may need to be granted again after restarting the browser. Use **Reconnect folder** or choose it again. **Disconnect folder** removes this site's saved handle, not local files or game saves. Close the game before switching folders; old game URLs stop working when a new folder is selected.
+
+## Requirements and limitations
+
+- Desktop Chrome/Edge, HTTPS, service workers, IndexedDB and File System Access.
+- WebGPU with BC texture compression, hardware acceleration, OffscreenCanvas and shared WebAssembly memory64. The launcher checks these before enabling Play.
+- Firefox, Safari and mobile are not supported by this folder-picker implementation.
+- Open the published site directly, not in an iframe or by double-clicking `index.html`.
+- Browser security settings that block service workers or storage prevent local playback.
+- This is a local transport adapter for the existing engine. It does not fix upstream renderer, mission, GPU, or memory problems.
+- No third-party asset host or remote game-download fallback is used. Missing files return local errors. The engine receives a CSP blocking third-party connections.
+- The launcher and transport were tested with a small browser fixture, including nested workers and shared memory. Full gameplay with the complete GTA dataset has not been verified.
+
+## Test locally (development only)
+
+From the parent directory run `python -m http.server 8000`, then open `http://localhost:8000/<folder-name>/`. Use localhost, not `file://`. Unit tests require Node.js: `node --test tests/core.test.mjs`. The browser smoke script in `tests/browser-smoke.js` is for Playwright CLI's `run-code`; it uses small temporary origin-private files, not GTA assets.
+
+## Credits
+
+Source game project: https://github.com/gudeakhil/playgta5v2
+
+Files under `__support/` come from that repository. The launcher adds no game assets. This project is not affiliated with Rockstar Games or Take-Two; original assets remain the property of their respective owners.

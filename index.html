@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1211">
+  <meta name="description" content="Play the project's browser build using assets in a folder on your computer.">
+  <title>Grand V — Local Folder Player</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<main>
+  <header><span class="brand">GRAND <b>V</b></span><span class="badge">LOCAL FOLDER PLAYER</span></header>
+  <section class="hero">
+    <p class="eyebrow">YOUR FILES. IN YOUR BROWSER.</p>
+    <h1>Choose your folder.<br><span>Start your game.</span></h1>
+    <p class="intro">Connect this project's extracted GTA browser assets. Files are read from your computer as you play—there is no game upload or local server to run.</p>
+  </section>
+  <section class="panel" aria-labelledby="folder-heading">
+    <div class="step">01</div><div class="content">
+      <h2 id="folder-heading">Connect your game files</h2>
+      <p>Select <code>playgta5.com</code>, containing <code>index.html</code>, <code>b/</code> and <code>data/</code>. Its parent installation folder also works.</p>
+      <div class="actions"><button id="choose" disabled>Choose game folder</button><button id="reconnect" class="secondary" hidden>Reconnect folder</button></div>
+      <p id="folder" class="muted">No folder connected</p>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="play-heading">
+    <div class="step">02</div><div class="content">
+      <h2 id="play-heading">Make yourself at home</h2>
+      <label for="preset">Graphics preset</label>
+      <select id="preset"><option value="low=1&fps=30&res=1280x720&shadows=0">Efficiency · 720p / 30 FPS</option><option value="low=1&fps=60&res=1280x720&shadows=0">Balanced · 720p / 60 FPS</option><option value="low=0&fps=60&res=1920x1080&shadows=1">Quality · 1080p / 60 FPS</option></select>
+      <div class="actions"><button id="play" disabled>Play from this folder <span aria-hidden="true">↗</span></button><button id="forget" class="quiet" hidden>Disconnect folder</button></div>
+      <p class="muted">Game saves stay in this browser. Close the game before switching folders.</p>
+    </div>
+  </section>
+  <p id="status" role="status" aria-live="polite">Preparing local file support…</p>
+  <details><summary>Browser checks &amp; troubleshooting</summary><ul id="checks"></ul><p>Use desktop Chrome or Edge with hardware acceleration enabled. WebGPU, shared memory, WebAssembly memory64 and BC texture compression are required. Firefox, Safari and mobile browsers are not supported by this launcher.</p><p>Choose the extracted browser build, not a normal GTA V installation or a ZIP. If loading fails, check that every release part was extracted and inspect the browser console for missing local files.</p><p>Only folder access is saved here. The game's own save/cache system uses browser storage; clearing site data can remove saves. Folder access is read-only.</p></details>
+  <footer><a href="https://github.com/gudeakhil/playgta5v2" target="_blank" rel="noopener">Source project ↗</a><span>Unofficial launcher · Not affiliated with Rockstar Games</span></footer>
+</main>
+</body>
+</html>

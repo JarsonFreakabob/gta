@@ -1,6 +1,6 @@
-import {createLocalReader} from './local-reader.mjs?v=4';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=4';
-import {readMount} from './storage.mjs?v=4';
+import {createLocalReader} from './local-reader.mjs?v=5';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=5';
+import {readMount} from './storage.mjs?v=5';
 
 const scope = new URL(self.registration.scope).pathname;
 const gamePrefix = scope + 'game/';

@@ -91,3 +91,11 @@ The local transport now reuses at most 256 directory/file handles, limits filesy
 For the H: Google Drive folder, ensure assets are fully available offline. A fully local SSD copy avoids on-demand cloud downloads during gameplay. Select that copy in the launcher. Engine startup, shader compilation, CPU/GPU speed and texture decoding remain outside the transport's control.
 
 Validation: 18 Node tests, Edge browser fixture covering nested workers, ranges, batches, synchronous worker XHR, reload and disconnect; actual GrandV build inspection passed. Full gameplay and device-specific load-time/FPS benchmarks were not performed.
+
+## 8 GB Chromebook preset (v5)
+
+The default Chromebook 8 GB preset uses 640x360 at 30 FPS, low-memory mode and explicit two-core worker sizing. It sets minimum texture, reflection, particle and grass quality, minimum population/model variety/LOD, a 200-unit draw distance, and disables shadows, SSAO, depth of field, motion blur, fog volumes and optional distant-light/flight-streaming effects. This trades visual quality and view distance for reduced resource demand. Native BC remains preferred with Auto; fallback remains available.
+
+V4 already enabled the engine low-memory profile; V5 adds explicit graphics settings and reduces render-target pixel count by about 56% versus 960x540. This is not a 56% reduction in total RAM. The WebAssembly heap and core engine asset requirements are unchanged. No forced heap cap or premature loading-screen bypass is applied.
+
+Select Chromebook 8 GB, keep texture mode Auto, and start from the local-folder launcher. Deploy all V5 files together to update the hosted site.

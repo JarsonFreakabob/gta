@@ -1,4 +1,4 @@
-import {pathParts} from './core.mjs?v=4';
+import {pathParts} from './core.mjs?v=5';
 // Cache only handles, never archive contents. File snapshots stay fresh per request.
 export function createLocalReader(root,{concurrency=4,maxHandles=256}={}) {
  const handles=new Map(), queue=[]; let active=0;

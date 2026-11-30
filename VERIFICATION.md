@@ -21,3 +21,5 @@ The package contains the website adapter and support tools, not GTA assets. No G
 V4: 18 Node tests passed. Added bounded handle-cache/concurrency and batch archive-reuse tests. Twenty simulated reads performed one directory lookup and one file-handle lookup, with fresh snapshots on all twenty reads. Edge browser smoke passed all checks, including stale mount HTTP 410 after disconnect. Actual GrandV build 8b0b5899ed inspection passed. No measured real-game speedup claim.
 
 Progress investigation: wgpu_worker.js reports 76% at first frame; game.html interpolates world data across 72-98%. 89% is not a fixed stage. Renderer waits for pipeline compilation before world-ready. These pauses have not been reproduced in a full gameplay run.
+
+V5: 19 Node tests passed. Actual GrandV graphics_settings.js accepts all preset values; launch_url.js compact/expand roundtrip retains every value; shadows resolve to -1 and farclip to 200. Browser launch was blocked by tool policy. Chromebook memory usage and full gameplay were not measured; the 89% pause is not verified fixed.

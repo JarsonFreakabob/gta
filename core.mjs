@@ -67,6 +67,7 @@ export function fileResponse(blob, request, type = 'application/octet-stream') {
 export async function batchResponse(runs, getFile) {
   if (!Array.isArray(runs) || runs.length > 1000) throw new Error('Invalid batch size');
   const pieces = [], lengths = [];
+  const files = new Map();
   let total = 0;
   for (const run of runs) {
     if (!Array.isArray(run) || run.length !== 3) throw new Error('Invalid batch entry');
@@ -75,7 +76,8 @@ export async function batchResponse(runs, getFile) {
       throw new Error('Invalid batch range');
     }
     pathParts(name);
-    const file = await getFile(name);
+    if (!files.has(name)) files.set(name, await getFile(name));
+    const file = files.get(name);
     const piece = file.slice(start, Math.min(end + 1, file.size));
     total += piece.size;
     if (total > 64 * 1024 * 1024) throw new Error('Batch exceeds 64 MiB');

@@ -81,3 +81,13 @@ The Texture compression selector defaults to **Auto**, which uses native BC when
 No new decoder is bundled. Your selected build must contain `bc_fallback.js`, `bc_decoder.wasm` and a GPU worker that uses them. Local decoding can use more RAM/GPU memory and load more slowly. Other requirements, including WebGPU and shared memory, remain mandatory.
 
 V3 uses versioned script URLs and fresh service-worker network requests to avoid mixing old JavaScript with a newly deployed page. Publish the updated files to GitHub Pages; local edits alone do not update the live site.
+
+## Lower-end devices and loading (v4)
+
+The default Low-end preset uses 960 x 540 at 30 FPS with shadows disabled. Higher presets remain available. Auto texture mode keeps native BC when supported; forced software decoding generally costs more memory and CPU.
+
+The local transport now reuses at most 256 directory/file handles, limits filesystem operations to four at a time, and opens each archive once per batch even when several ranges reference it. It still reads fresh file snapshots, checks the active mount and permission, and streams Blob ranges without copying entire archives into JavaScript memory. No asset cache duplicates the full installation. These changes reduce metadata work; they do not guarantee a particular MiB/s or FPS.
+
+For the H: Google Drive folder, ensure assets are fully available offline. A fully local SSD copy avoids on-demand cloud downloads during gameplay. Select that copy in the launcher. Engine startup, shader compilation, CPU/GPU speed and texture decoding remain outside the transport's control.
+
+Validation: 18 Node tests, Edge browser fixture covering nested workers, ranges, batches, synchronous worker XHR, reload and disconnect; actual GrandV build inspection passed. Full gameplay and device-specific load-time/FPS benchmarks were not performed.

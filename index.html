@@ -7,7 +7,7 @@
   <meta name="description" content="Play the project's browser build using assets in a folder on your computer.">
   <title>Grand V — Local Folder Player</title>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs?v=3"></script>
+  <script type="module" src="./app.mjs?v=4"></script>
 </head>
 <body>
 <main>
@@ -29,7 +29,7 @@
     <div class="step">02</div><div class="content">
       <h2 id="play-heading">Make yourself at home</h2>
       <label for="preset">Graphics preset</label>
-      <select id="preset"><option value="low=1&fps=30&res=1280x720&shadows=0">Efficiency · 720p / 30 FPS</option><option value="low=1&fps=60&res=1280x720&shadows=0">Balanced · 720p / 60 FPS</option><option value="low=0&fps=60&res=1920x1080&shadows=1">Quality · 1080p / 60 FPS</option></select>
+      <select id="preset"><option value="low=1&fps=30&res=960x540&shadows=0">Low-end - 540p / 30 FPS</option><option value="low=1&fps=30&res=1280x720&shadows=0">Efficiency · 720p / 30 FPS</option><option value="low=1&fps=60&res=1280x720&shadows=0">Balanced · 720p / 60 FPS</option><option value="low=0&fps=60&res=1920x1080&shadows=1">Quality · 1080p / 60 FPS</option></select>
       <label for="texture-mode">Texture compression</label>
       <select id="texture-mode"><option value="auto">Auto · use fallback if needed</option><option value="force">Local decoding · force fallback</option><option value="off">Native BC only</option></select>
       <p id="texture-info" class="muted" aria-live="polite">Auto uses native BC when available, otherwise the game’s existing local decoder.</p>

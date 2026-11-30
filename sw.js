@@ -1,16 +1,19 @@
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=3';
-import {readMount} from './storage.mjs?v=3';
+import {createLocalReader} from './local-reader.mjs?v=4';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=4';
+import {readMount} from './storage.mjs?v=4';
 
 const scope = new URL(self.registration.scope).pathname;
 const gamePrefix = scope + 'game/';
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
-async function localFile(root, path) {
-  const parts = pathParts(path);
-  let directory = root;
-  for (const part of parts.slice(0, -1)) directory = await directory.getDirectoryHandle(part);
-  return (await directory.getFileHandle(parts.at(-1))).getFile();
+let readerId, reader;
+function localFile(record, path) {
+  if (readerId !== record.id) {
+    readerId = record.id;
+    reader = createLocalReader(record.handle);
+  }
+  return reader(path);
 }
 function errorResponse(status, message) {
   return new Response(message, {status, headers:{...isolationHeaders, 'Content-Type':'text/plain; charset=utf-8'}});
@@ -41,7 +44,7 @@ async function serveGame(request, url) {
       if (Number(request.headers.get('Content-Length')) > 1024 * 1024) return errorResponse(413, 'Batch request too large');
       const body = await request.text();
       if (body.length > 1024 * 1024) return errorResponse(413, 'Batch request too large');
-      return await batchResponse(JSON.parse(body), name => localFile(record.handle, 'data/' + name));
+      return await batchResponse(JSON.parse(body), name => localFile(record, 'data/' + name));
     }
     if (!['GET','HEAD'].includes(request.method)) return errorResponse(405, 'Unsupported local request method');
     // Upstream support tools are bundled as static files, then scoped to this local game.
@@ -52,7 +55,7 @@ async function serveGame(request, url) {
       if (!response.ok) return errorResponse(404, 'Support file missing');
       file = await response.blob();
     } else {
-      file = await localFile(record.handle, path);
+      file = await localFile(record, path);
     }
     if (/\.(?:html|js|mjs|css)$/.test(path) || path === '__support/') {
       let source = rewriteSource(await file.text(), mountPath, record.rootNames || []);

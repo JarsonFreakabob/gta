@@ -33,5 +33,12 @@ export async function inspectRoot(root) {
     if(filename.endsWith('.wasm') && new Uint8Array(await file.slice(0,4).arrayBuffer()).join(',')!=='0,97,115,109') throw new Error('Invalid WebAssembly file: '+filename);
   }
   await fileAt(root,'data/manifest.json');
-  return {gamePage,entryPage:gamePage==='game.html' && rootNames.includes('launcher.html')?'launcher.html':gamePage,build,rootNames,movie};
+  let bcFallback = false;
+  try {
+    const helper=await fileAt(root,prefix+'bc_fallback.js');
+    const decoder=await fileAt(root,prefix+'bc_decoder.wasm');
+    const gpu=await (await fileAt(root,prefix+'wgpu_worker.js')).text();
+    bcFallback=helper.size>0 && gpu.includes('bc_fallback.js') && new Uint8Array(await decoder.slice(0,4).arrayBuffer()).join(',')==='0,97,115,109';
+  } catch(error) { if(error.name!=='NotFoundError') throw error; }
+  return {gamePage,entryPage:gamePage==='game.html' && rootNames.includes('launcher.html')?'launcher.html':gamePage,build,rootNames,movie,bcFallback};
 }

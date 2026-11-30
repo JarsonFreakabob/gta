@@ -9,3 +9,10 @@
 - The native OS picker could not be automated because the browser automation environment intercepts File System Access dialogs. Tests use genuine origin-private directory handles instead. Full gameplay and actual save restoration were not exercised.
 
 The package contains the website adapter and support tools, not GTA assets. No GitHub deployment or commit was made.
+
+## Version 3 fallback verification
+
+- All 15 unit tests pass, including no-BC Auto, forced local decoding, hardware-only blocking and missing-decoder blocking.
+- Read-only inspection of the actual GrandV-assets folder reports `bcFallback: true`.
+- Browser test with a simulated WebGPU adapter lacking BC passes: local decoding enables Play, hardware-only disables it, and the outgoing URL includes `bcfallback=force`. Existing worker/isolation/range/batch tests pass in the same run.
+- This verifies selection and transport, not visual quality/performance of the existing decoder on actual non-BC GPU hardware.

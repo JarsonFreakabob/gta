@@ -1,11 +1,11 @@
-# Grand V: local-folder player for GitHub Pages — v2
+# Grand V: local-folder player for GitHub Pages — v3
 
 This static website lets you choose this project's **extracted browser-game folder** and play with files read directly from your computer. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
 
 ## Publish
 
 1. Extract this ZIP.
-2. Put its contents at the root of a GitHub repository. `index.html`, `sw.js`, `core.mjs`, `storage.mjs`, `folder.mjs`, `app.mjs`, `style.css`, `.nojekyll`, and `__support/` must be together. Upload the extracted files, not the ZIP itself. Keep `.nojekyll` (including its leading dot).
+2. Put its contents at the root of a GitHub repository. `index.html`, `sw.js`, `core.mjs`, `storage.mjs`, `folder.mjs`, `textures.mjs`, `app.mjs`, `style.css`, `.nojekyll`, and `__support/` must be together. Upload the extracted files, not the ZIP itself. Keep `.nojekyll` (including its leading dot).
 3. Under **Settings → Pages**, choose **Deploy from a branch**, select your branch and **/(root)**, and save.
 4. Open the resulting HTTPS Pages URL in current desktop Chrome or Edge. It reloads once to enable shared memory.
 5. Click **Choose game folder**, select `GrandV-assets`, its parent `gta` folder, or `GrandV-assets/mirror/playgta5.com`, grant read access, and click **Play**.
@@ -56,7 +56,7 @@ Folder access may need to be granted again after restarting the browser. Use **R
 ## Requirements and limitations
 
 - Desktop Chrome/Edge, HTTPS, service workers, IndexedDB and File System Access.
-- WebGPU with BC texture compression, hardware acceleration, OffscreenCanvas and shared WebAssembly memory64. The launcher checks these before enabling Play.
+- WebGPU, hardware acceleration, OffscreenCanvas and shared WebAssembly memory64. The launcher checks these before enabling Play.
 - Firefox, Safari and mobile are not supported by this folder-picker implementation.
 - Open the published site directly, not in an iframe or by double-clicking `index.html`.
 - Browser security settings that block service workers or storage prevent local playback.
@@ -66,10 +66,18 @@ Folder access may need to be granted again after restarting the browser. Use **R
 
 ## Test locally (development only)
 
-From the parent directory run `python -m http.server 8000`, then open `http://localhost:8000/<folder-name>/`. Use localhost, not `file://`. Unit tests require Node.js: `node --test tests/core.test.mjs tests/folder.test.mjs`. The browser smoke script in `tests/browser-smoke.js` is for Playwright CLI's `run-code`; it uses small temporary origin-private files, not GTA assets.
+From the parent directory run `python -m http.server 8000`, then open `http://localhost:8000/<folder-name>/`. Use localhost, not `file://`. Unit tests require Node.js: `node --test tests/core.test.mjs tests/folder.test.mjs tests/textures.test.mjs`. The browser smoke script in `tests/browser-smoke.js` is for Playwright CLI's `run-code`; it uses small temporary origin-private files, not GTA assets.
 
 ## Credits
 
 Source game project: https://github.com/gudeakhil/playgta5v2
 
 Files under `__support/` come from that repository. The launcher adds no game assets. This project is not affiliated with Rockstar Games or Take-Two; original assets remain the property of their respective owners.
+
+## Texture fallback (v3)
+
+The Texture compression selector defaults to **Auto**, which uses native BC when available and allows the existing local decoder when native BC is absent. **Local decoding · force fallback** passes `bcfallback=force`; **Native BC only** passes `bcfallback=off`. The selection is passed to the GrandV launcher, which retains its existing fallback warning/confirmation.
+
+No new decoder is bundled. Your selected build must contain `bc_fallback.js`, `bc_decoder.wasm` and a GPU worker that uses them. Local decoding can use more RAM/GPU memory and load more slowly. Other requirements, including WebGPU and shared memory, remain mandatory.
+
+V3 uses versioned script URLs and fresh service-worker network requests to avoid mixing old JavaScript with a newly deployed page. Publish the updated files to GitHub Pages; local edits alone do not update the live site.

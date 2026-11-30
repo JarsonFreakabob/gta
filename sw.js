@@ -1,5 +1,5 @@
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs';
-import {readMount} from './storage.mjs';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=3';
+import {readMount} from './storage.mjs?v=3';
 
 const scope = new URL(self.registration.scope).pathname;
 const gamePrefix = scope + 'game/';
@@ -75,7 +75,7 @@ async function serveGame(request, url) {
   }
 }
 async function withIsolation(request) {
-  const response = await fetch(request);
+  const response = await fetch(request, {cache:'no-store'});
   if (response.type === 'opaque' || response.status === 0) return response;
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(isolationHeaders)) headers.set(key, value);

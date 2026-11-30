@@ -1,20 +1,11 @@
-# Verification — 2026-11-30
+# Version 2 verification — 2026-11-30
 
-- Seven Node unit tests passed: safe paths, repository-prefix rewriting, hosted-chunk removal, preservation of the local service worker, range/HEAD/416 behavior, batch ordering, and invalid/oversized batches.
-- JavaScript syntax checks passed for the launcher and service worker.
-- Microsoft Edge browser test passed at `/gta-local-pages/` on a plain static server that adds no isolation headers.
-- Browser checks passed for page, worker and nested-worker isolation; a SharedArrayBuffer was available in nested workers.
-- Local byte ranges, ordered batch reads, HEAD, missing-file 404 responses, streaming WebAssembly compilation and synchronous XHR in a worker all passed.
-- Folder-handle persistence across reload/navigation and disconnect invalidation (HTTP 410) passed.
-- The browser fixture includes the upstream service-worker cleanup call, verifying that the adapter neutralizes it.
-- Desktop layout was visually inspected.
+- 12 Node tests cover legacy/new folder recognition, selecting the gta parent, required Story runtime files, scoped root assets, media MIME types, save filesystem preservation, service-worker survival, ranges, HEAD and batch reads.
+- Read-only inspection against the actual H: drive installation resolved GrandV-assets/mirror/playgta5.com, game.html, launcher.html, build 8b0b5899ed and the Story runtime. Only required metadata/source files and four-byte WASM headers were read; this was not a full integrity scan.
+- A browser fixture copied 105 launcher/runtime/support files from that installation into temporary browser storage. The original GrandV launcher loaded with shared memory enabled, its Start button enabled and no uncaught page errors. All 28 game-page script/style requests succeeded, including root-level resources. Story WASM range plumbing returned 206 and its expected signature. The test uses a tiny substitute WASM module; it does not execute the full GTA engine.
+- The original transport smoke test still passes: page/worker/nested-worker isolation, range/batch/HEAD reads, missing-file behavior, streaming WASM, synchronous worker XHR, reload, remembered handles and disconnection.
+- The original GrandV launcher was visually inspected in the browser.
+- Desktop-only save-backup and LAN APIs return local 501 responses; save filesystem/IndexedDB keys are preserved and no backup request is sent to GitHub.
+- The native OS picker could not be automated because the browser automation environment intercepts File System Access dialogs. Tests use genuine origin-private directory handles instead. Full gameplay and actual save restoration were not exercised.
 
-The browser test uses a real origin-private FileSystemDirectoryHandle returned by a substitute picker. The native OS folder dialog and permission-revocation prompt were not automated. No complete GTA asset set was available, so actual world rendering, gameplay and save restoration were not tested. No GitHub deployment was made; this ZIP is ready to upload.
-
-Source repository inspected: `gudeakhil/playgta5v2`, commit `ea4812a9bc9027ffed644e73923783cf47dccc8a`. The published engine page and loader/I/O/GPU/runtime scripts were also inspected to verify path and batch compatibility.
-
-Browser references:
-- https://developer.chrome.com/docs/capabilities/web-apis/file-system-access
-- https://developer.mozilla.org/en-US/docs/Web/API/FileSystemHandle/requestPermission
-- https://chromium.googlesource.com/chromium/src/+/HEAD/docs/security/cross_origin_isolation.md
-- https://github.com/gzuidhof/coi-serviceworker
+The package contains the website adapter and support tools, not GTA assets. No GitHub deployment or commit was made.

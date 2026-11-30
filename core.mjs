@@ -13,15 +13,21 @@ export function pathParts(path) {
   return parts;
 }
 
-export function rewriteSource(source, mount) {
+export function rewriteSource(source, mount, rootNames = []) {
   // This engine cleanup predates our transport and unregisters every SW on the origin.
   source = source.replace(/await\s+dropOldCache\(\s*\)\s*;/g, '/* Local-folder transport must remain registered. */');
   // The upstream hosted build adds a network chunk transport. Local files do not need it.
   source = source.replace(/<script\b[^>]*\bsrc=["']\/(?:chunk-index|chunk-fetch)\.js["'][^>]*>\s*<\/script>/gi, '')
     .replace(/importScripts\(\s*['"]\/chunk-index\.js['"]\s*,\s*['"]\/chunk-fetch\.js['"]\s*\);?/g, '');
-  // Do not rewrite '/loader.js' etc: those are suffixes appended to the already-scoped BASE.
-  return source.replace(/(["'`])\/(b\/|data\/|__support\/|log(?=["'`?]))/g,
-    (_, quote, path) => quote + mount + path);
+  // New player builds filter nocache out of the URL. Set the existing transport flag directly.
+  source = source.replace(/noStore:\s*!!\(q\.get\('nocache'\)\s*\|\|\s*q\.get\('nosw'\)\)/g, 'noStore: true');
+  // Scope HTTP backup calls, never the similarly named virtual filesystem / IndexedDB keys.
+  source = source.replace(/(\bhttp\(\s*["'])\/userdata\//g, '$1' + mount + 'userdata/');
+  const names=[...new Set(['b','data','__support','log','native_refresh.js','__lan','__local',...rootNames])];
+  const escaped=names.map(name=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
+  // Only actual root entries: worker suffixes like B + '/game.js' remain untouched.
+  const pattern=new RegExp('(["\'`]|url\\(\\s*)/(' + escaped + ')(?=[/"\'`?#)\\s])','g');
+  return source.replace(pattern,(_,lead,path)=>lead+mount+path);
 }
 
 export function mimeType(path) {
@@ -29,7 +35,7 @@ export function mimeType(path) {
   return ({html:'text/html; charset=utf-8', js:'text/javascript; charset=utf-8', mjs:'text/javascript; charset=utf-8',
     wasm:'application/wasm', json:'application/json', css:'text/css', png:'image/png', jpg:'image/jpeg',
     jpeg:'image/jpeg', webp:'image/webp', svg:'image/svg+xml', woff:'font/woff', woff2:'font/woff2',
-    ogg:'audio/ogg', mp3:'audio/mpeg', ico:'image/x-icon'})[ext] || 'application/octet-stream';
+    ogg:'audio/ogg', mp3:'audio/mpeg', mp4:'video/mp4', m4a:'audio/mp4', webm:'video/webm', wav:'audio/wav', ico:'image/x-icon'})[ext] || 'application/octet-stream';
 }
 
 export function fileResponse(blob, request, type = 'application/octet-stream') {

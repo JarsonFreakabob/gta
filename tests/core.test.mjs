@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pathParts, rewriteSource, fileResponse, batchResponse } from '../core.mjs';
+import { pathParts, rewriteSource, fileResponse, batchResponse, mimeType } from '../core.mjs';
+test('newer Story and branding media use browser media content types',()=>{
+  assert.equal(mimeType('intro.mp4'),'video/mp4');
+  assert.equal(mimeType('voice.m4a'),'audio/mp4');
+});
 
 test('rejects traversal and encoded separators, preserving legitimate filenames', () => {
   assert.deepEqual(pathParts('data/a%20b.bin'), ['data', 'a b.bin']);
@@ -28,6 +32,17 @@ test('preserves the local transport when upstream cleans up its old service work
   const result = rewriteSource(source, '/repo/game/id/');
   assert.doesNotMatch(result, /await dropOldCache\(\)/);
   assert.match(result, /new Worker/);
+});
+test('scopes newer root assets without corrupting engine suffixes or save filesystem paths',()=>{
+  const source=`<script src="/launch_url.js?v=1"></script> url(/branding/logo.png) const x='/_movie/one'; B+'/game.js'; const path='/userdata/Documents/save'; http('/userdata/'+p); noStore: !!(q.get('nocache') || q.get('nosw')),`;
+  const result=rewriteSource(source,'/repo/game/id/',['launch_url.js','branding','_movie']);
+  assert.match(result,/src="\/repo\/game\/id\/launch_url.js/);
+  assert.match(result,/url\(\/repo\/game\/id\/branding\/logo.png\)/);
+  assert.match(result,/'\/repo\/game\/id\/_movie\/one'/);
+  assert.match(result,/B\+'\/game.js'/);
+  assert.match(result,/path='\/userdata\/Documents\/save'/);
+  assert.match(result,/http\('\/repo\/game\/id\/userdata\//);
+  assert.match(result,/noStore: true/);
 });
 test('range, suffix, open-ended, HEAD, invalid and empty file responses', async () => {
   const blob = new Blob(['0123456789']);

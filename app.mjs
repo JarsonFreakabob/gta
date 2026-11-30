@@ -1,4 +1,5 @@
 import {readMount, saveMount} from './storage.mjs';
+import {findRoot, inspectRoot} from './folder.mjs';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
 let current, capabilitiesOK = false, busy = false;
@@ -11,46 +12,12 @@ function update() {
   $('reconnect').disabled = busy;
   $('folder').textContent = current ? `Connected: ${current.name} · read-only` : 'No folder connected';
 }
-async function fileAt(root, path) {
-  const parts = path.split('/');
-  for (const part of parts.slice(0,-1)) root = await root.getDirectoryHandle(part);
-  return (await root.getFileHandle(parts.at(-1))).getFile();
-}
-async function findRoot(chosen) {
-  for (const path of ['', 'playgta5.com', 'mirror/playgta5.com', 'mirror/mirror/playgta5.com']) {
-    try {
-      let root = chosen;
-      for (const part of path.split('/').filter(Boolean)) root = await root.getDirectoryHandle(part);
-      await root.getFileHandle('index.html');
-      await root.getDirectoryHandle('b');
-      await root.getDirectoryHandle('data');
-      return root;
-    } catch (error) { if (!['NotFoundError','TypeMismatchError'].includes(error.name)) throw error; }
-  }
-  throw new Error('Choose the extracted project folder containing index.html, b/ and data/. A normal GTA V installation is not compatible.');
-}
-async function validateRoot(root) {
-  const index = await fileAt(root, 'index.html');
-  if (index.size > 5 * 1024 * 1024) throw new Error('Unexpectedly large index.html; select the browser game folder.');
-  const html = await index.text();
-  const build = html.match(/\/b\/([a-zA-Z0-9_-]+)/)?.[1];
-  if (!build) throw new Error('This index.html does not reference a supported versioned browser build.');
-  for (const filename of ['loader.js','io_worker.js','wgpu_worker.js','game.js','game.wasm']) {
-    const file = await fileAt(root, `b/${build}/${filename}`);
-    if (!file.size) throw new Error(`Empty engine file: ${filename}`);
-    if (filename === 'game.wasm') {
-      const magic = new Uint8Array(await file.slice(0,4).arrayBuffer());
-      if (magic.join(',') !== '0,97,115,109') throw new Error('game.wasm is not a valid WebAssembly file. Extract all release archives.');
-    }
-  }
-  await fileAt(root, 'data/manifest.json');
-}
 async function connect(handle) {
   busy = true; update(); status('Checking the game folder and engine files…');
   try {
     const root = await findRoot(handle);
-    await validateRoot(root);
-    const record = {id:crypto.randomUUID(), handle:root, name:root.name};
+    const info = await inspectRoot(root);
+    const record = {id:crypto.randomUUID(), handle:root, name:root.name, ...info};
     await saveMount(record);
     current = record;
     $('reconnect').hidden = true;
@@ -78,7 +45,7 @@ $('play').addEventListener('click', async () => {
   try {
     if (await current.handle.requestPermission({mode:'read'}) !== 'granted') throw new Error('Read permission is required. Reconnect the folder.');
     // noStore avoids duplicating already-local game archives into the engine's OPFS cache.
-    location.href = new URL(`game/${current.id}/?${$('preset').value}&nocache=1`, base).href;
+    location.href = new URL(`game/${current.id}/${current.entryPage || "index.html"}?${$('preset').value}&nocache=1`, base).href;
   } catch (error) { status(error.message, true); }
 });
 async function boot() {
@@ -120,7 +87,10 @@ async function boot() {
   capabilitiesOK = results.every(([,passed]) => passed);
   remembered = await readMount();
   if (remembered) {
-    if (await remembered.handle.queryPermission({mode:'read'}) === 'granted') current = remembered;
+    if (await remembered.handle.queryPermission({mode:'read'}) === 'granted') {
+      current = {...remembered, ...await inspectRoot(remembered.handle)};
+      await saveMount(current);
+    }
     else { $('reconnect').hidden = false; $('folder').textContent = `Reconnect: ${remembered.name}`; }
   }
   update();

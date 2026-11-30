@@ -1,16 +1,30 @@
-# Grand V: local-folder player for GitHub Pages
+# Grand V: local-folder player for GitHub Pages — v2
 
 This static website lets you choose this project's **extracted browser-game folder** and play with files read directly from your computer. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
 
 ## Publish
 
 1. Extract this ZIP.
-2. Put its contents at the root of a GitHub repository. `index.html`, `sw.js`, `core.mjs`, `storage.mjs`, `app.mjs`, `style.css`, `.nojekyll`, and `__support/` must be together. Upload the extracted files, not the ZIP itself. Keep `.nojekyll` (including its leading dot).
+2. Put its contents at the root of a GitHub repository. `index.html`, `sw.js`, `core.mjs`, `storage.mjs`, `folder.mjs`, `app.mjs`, `style.css`, `.nojekyll`, and `__support/` must be together. Upload the extracted files, not the ZIP itself. Keep `.nojekyll` (including its leading dot).
 3. Under **Settings → Pages**, choose **Deploy from a branch**, select your branch and **/(root)**, and save.
 4. Open the resulting HTTPS Pages URL in current desktop Chrome or Edge. It reloads once to enable shared memory.
-5. Click **Choose game folder**, select the extracted `playgta5.com` folder (or its installation parent), grant read access, and click **Play**.
+5. Click **Choose game folder**, select `GrandV-assets`, its parent `gta` folder, or `GrandV-assets/mirror/playgta5.com`, grant read access, and click **Play**.
 
 Works at either `https://USERNAME.github.io/REPOSITORY/` or a root/custom-domain deployment. There is no npm install or build step. The `tests/` folder can be omitted when uploading.
+
+## Newer GrandV-assets layout
+
+Version 2 recognizes `index.html` as a redirect and reads the engine build from `game.html`. Play opens the existing `launcher.html`, where you choose Story or Sandbox. Root scripts, styling, branding, Story movies, shaders and workers remain inside the GitHub Pages repository path.
+
+Your local folder can be selected at any of these levels:
+
+- `gta/`
+- `gta/GrandV-assets/`
+- `gta/GrandV-assets/mirror/playgta5.com/`
+
+Story builds additionally validate `loader.movie.js`, `game.movie.js` and `game.movie.wasm`. A missing optional native monitor-refresh helper is safely omitted; use the standard 30/60 FPS settings. Desktop disk-save backup, LAN certificate management, server-port changes and multiplayer relay hosting are unavailable. Existing browser save storage remains active; it may report that disk backups are unavailable. This adapter never writes back into the selected folder or sends save-backup requests to GitHub.
+
+If files are streamed from Google Drive, keep the asset folder available offline to avoid long on-demand reads during play.
 
 ## Required local folder
 
@@ -35,7 +49,7 @@ Use the browser asset snapshot from https://github.com/gudeakhil/playgta5v2 and 
 
 The browser stores a read-only folder handle in IndexedDB. A service worker serves files under this website's `game/<session>/` routes, implements HTTP byte ranges and the game's batch endpoint, and adds the COOP/COEP headers required by shared WebAssembly memory. Only requested slices of large files are read. Runtime source responses adapt the engine's absolute asset URLs to the repository prefix without modifying your files. The bundled upstream support tools retain their controller and touch helpers.
 
-The Play button sets `nocache=1` to avoid the engine duplicating local asset data into its own disk cache. Game saves still use the engine's browser storage. Do not clear site data if you need those saves. Moving to another domain changes the save-storage origin.
+The adapter forces the existing `noStore` transport flag (and the Play button sets `nocache=1`) to avoid the engine duplicating local asset data into its own disk cache. Game saves still use the engine's browser storage. Do not clear site data if you need those saves. Moving to another domain changes the save-storage origin.
 
 Folder access may need to be granted again after restarting the browser. Use **Reconnect folder** or choose it again. **Disconnect folder** removes this site's saved handle, not local files or game saves. Close the game before switching folders; old game URLs stop working when a new folder is selected.
 
@@ -48,11 +62,11 @@ Folder access may need to be granted again after restarting the browser. Use **R
 - Browser security settings that block service workers or storage prevent local playback.
 - This is a local transport adapter for the existing engine. It does not fix upstream renderer, mission, GPU, or memory problems.
 - No third-party asset host or remote game-download fallback is used. Missing files return local errors. The engine receives a CSP blocking third-party connections.
-- The launcher and transport were tested with a small browser fixture, including nested workers and shared memory. Full gameplay with the complete GTA dataset has not been verified.
+- The launcher and transport were tested with a small browser fixture, including nested workers and shared memory. The actual newer launcher files also passed a browser fixture test. Full gameplay has not been verified.
 
 ## Test locally (development only)
 
-From the parent directory run `python -m http.server 8000`, then open `http://localhost:8000/<folder-name>/`. Use localhost, not `file://`. Unit tests require Node.js: `node --test tests/core.test.mjs`. The browser smoke script in `tests/browser-smoke.js` is for Playwright CLI's `run-code`; it uses small temporary origin-private files, not GTA assets.
+From the parent directory run `python -m http.server 8000`, then open `http://localhost:8000/<folder-name>/`. Use localhost, not `file://`. Unit tests require Node.js: `node --test tests/core.test.mjs tests/folder.test.mjs`. The browser smoke script in `tests/browser-smoke.js` is for Playwright CLI's `run-code`; it uses small temporary origin-private files, not GTA assets.
 
 ## Credits
 

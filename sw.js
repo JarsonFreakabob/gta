@@ -30,6 +30,12 @@ async function serveGame(request, url) {
     if (await record.handle.queryPermission({mode:'read'}) !== 'granted') {
       return errorResponse(403, 'Folder permission expired. Return to ' + scope + ' and reconnect the folder.');
     }
+    if (path.startsWith('userdata/') || path.startsWith('__lan/') || path.startsWith('__local/')) {
+      return errorResponse(501, 'Desktop server features are unavailable here. Game saves remain in browser storage.');
+    }
+    if (path === 'native_refresh.js' && !(record.rootNames || []).includes(path)) {
+      return new Response('// Optional native monitor refresh helper is unavailable on GitHub Pages.', {headers:{...isolationHeaders,'Content-Type':'text/javascript'}});
+    }
     if (path === 'log' && request.method === 'POST') return new Response(null, {status:204, headers:isolationHeaders});
     if (path === 'data/batch' && request.method === 'POST') {
       if (Number(request.headers.get('Content-Length')) > 1024 * 1024) return errorResponse(413, 'Batch request too large');
@@ -49,11 +55,11 @@ async function serveGame(request, url) {
       file = await localFile(record.handle, path);
     }
     if (/\.(?:html|js|mjs|css)$/.test(path) || path === '__support/') {
-      let source = rewriteSource(await file.text(), mountPath);
+      let source = rewriteSource(await file.text(), mountPath, record.rootNames || []);
       if (path.startsWith('__support/')) {
         source = source.replace(/(["'])\/(?=\?|["'])/g, '$1' + mountPath);
       }
-      if (path === 'index.html') {
+      if (path.endsWith('.html')) {
         const guard = `<script>if(!crossOriginIsolated){location.replace(${JSON.stringify(scope)}+'?isolation=failed');}</script>`;
         source = source.replace(/<head(?:\s[^>]*)?>/i, head => head + guard);
       }

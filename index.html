@@ -20,7 +20,7 @@
   <section class="panel" aria-labelledby="folder-heading">
     <div class="step">01</div><div class="content">
       <h2 id="folder-heading">Connect your game files</h2>
-      <p>Select <code>playgta5.com</code>, containing <code>index.html</code>, <code>b/</code> and <code>data/</code>. Its parent installation folder also works.</p>
+      <p>Select <code>GrandV-assets</code>, its parent <code>gta</code> folder, or the inner <code>mirror/playgta5.com</code> folder. Both the newer GrandV launcher and older browser builds are supported.</p>
       <div class="actions"><button id="choose" disabled>Choose game folder</button><button id="reconnect" class="secondary" hidden>Reconnect folder</button></div>
       <p id="folder" class="muted">No folder connected</p>
     </div>
@@ -31,7 +31,7 @@
       <label for="preset">Graphics preset</label>
       <select id="preset"><option value="low=1&fps=30&res=1280x720&shadows=0">Efficiency · 720p / 30 FPS</option><option value="low=1&fps=60&res=1280x720&shadows=0">Balanced · 720p / 60 FPS</option><option value="low=0&fps=60&res=1920x1080&shadows=1">Quality · 1080p / 60 FPS</option></select>
       <div class="actions"><button id="play" disabled>Play from this folder <span aria-hidden="true">↗</span></button><button id="forget" class="quiet" hidden>Disconnect folder</button></div>
-      <p class="muted">Game saves stay in this browser. Close the game before switching folders.</p>
+      <p class="muted">Newer builds open the GrandV launcher to choose Story or Sandbox. Saves stay in this browser. Close the game before switching folders.</p>
     </div>
   </section>
   <p id="status" role="status" aria-live="polite">Preparing local file support…</p>

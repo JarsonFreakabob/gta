@@ -1,6 +1,6 @@
-import {readMount, saveMount} from './storage.mjs?v=8';
-import {findRoot, inspectRoot} from './folder.mjs?v=8';
-import {texturePolicy} from './textures.mjs?v=8';
+import {readMount, saveMount} from './storage.mjs?v=9';
+import {findRoot, inspectRoot} from './folder.mjs?v=9';
+import {texturePolicy} from './textures.mjs?v=9';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
 let current, capabilitiesOK = false, busy = true, nativeBC = false;
@@ -32,7 +32,7 @@ async function connect(handle) {
   busy = true; update(); status('Checking the game folder and engine files…');
   try {
     const root = await stage('Finding the game folder', () => findRoot(handle), 30000);
-    const info = await stage('Checking local engine files', () => inspectRoot(root), 30000);
+    const info = await stage('Checking engine files and archive access', () => inspectRoot(root), 30000);
     const record = {id:crypto.randomUUID(), handle:root, name:root.name, ...info};
     await saveMount(record);
     current = record;
@@ -68,7 +68,7 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator) || !window.showDirectoryPicker) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Local-folder access and service workers are required.', true); return;
   }
-  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=8', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=9', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
   await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {

@@ -1,10 +1,19 @@
-import {readMount, saveMount} from './storage.mjs?v=7';
-import {findRoot, inspectRoot} from './folder.mjs?v=7';
-import {texturePolicy} from './textures.mjs?v=7';
+import {readMount, saveMount} from './storage.mjs?v=8';
+import {findRoot, inspectRoot} from './folder.mjs?v=8';
+import {texturePolicy} from './textures.mjs?v=8';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
-let current, capabilitiesOK = false, busy = false, nativeBC = false;
+let current, capabilitiesOK = false, busy = true, nativeBC = false;
 function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
+async function stage(label, operation, timeout = 15000) {
+  status(label + '...');
+  let timer;
+  try {
+    return await Promise.race([Promise.resolve().then(operation), new Promise((_, reject) => {
+      timer=setTimeout(() => reject(new Error(label + ' timed out. Reload to retry; close other game tabs if this repeats.')), timeout);
+    })]);
+  } finally { clearTimeout(timer); }
+}
 function update() {
   const texture = texturePolicy(nativeBC,current?.bcFallback,$('texture-mode').value);
   $('play').disabled = busy || !capabilitiesOK || !current || !texture.allowed;
@@ -13,17 +22,17 @@ function update() {
     : texture.fallback ? 'Local texture decoding enabled. It can use more RAM/GPU memory and load more slowly.'
     : 'Native BC texture compression will be used.';
   $('choose').disabled = busy || !window.showDirectoryPicker || !crossOriginIsolated;
-  $('forget').hidden = !current;
+  $('forget').hidden = !current && !remembered;
   $('forget').disabled = busy;
   $('reconnect').disabled = busy;
-  $('folder').textContent = current ? `Connected: ${current.name} · read-only` : 'No folder connected';
+  $('folder').textContent = current ? `Connected: ${current.name} · read-only` : remembered ? `Saved folder: ${remembered.name}. Reconnect to check access.` : 'No folder connected';
 }
 $('texture-mode').addEventListener('change', update);
 async function connect(handle) {
   busy = true; update(); status('Checking the game folder and engine files…');
   try {
-    const root = await findRoot(handle);
-    const info = await inspectRoot(root);
+    const root = await stage('Finding the game folder', () => findRoot(handle), 30000);
+    const info = await stage('Checking local engine files', () => inspectRoot(root), 30000);
     const record = {id:crypto.randomUUID(), handle:root, name:root.name, ...info};
     await saveMount(record);
     current = record;
@@ -59,8 +68,8 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator) || !window.showDirectoryPicker) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Local-folder access and service workers are required.', true); return;
   }
-  await navigator.serviceWorker.register(new URL('sw.js?v=7', base), {scope:base.pathname, type:'module', updateViaCache:'none'});
-  await navigator.serviceWorker.ready;
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=8', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {
       const done = () => {
@@ -88,7 +97,7 @@ async function boot() {
     ['Offscreen canvas',typeof OffscreenCanvas !== 'undefined'],
     ['WebAssembly memory64',typeof WebAssembly !== 'undefined' && WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,5,4,1,7,0,1]))] ];
   let adapter = null;
-  try { adapter = await navigator.gpu?.requestAdapter({powerPreference:'high-performance'}); } catch {}
+  adapter = await stage('Checking WebGPU support', () => navigator.gpu?.requestAdapter({powerPreference:'high-performance'}));
   nativeBC = !!adapter?.features.has('texture-compression-bc');
   results.push(['WebGPU adapter',!!adapter]);
   for (const [label, passed] of results) { const li = document.createElement('li'); li.textContent = `${passed ? '✓' : '✕'} ${label}`; $('checks').append(li); }
@@ -96,16 +105,12 @@ async function boot() {
   const bcRow=document.createElement('li');
   bcRow.textContent=nativeBC ? '✓ Native BC texture compression' : '↪ No native BC: use Auto or Local decoding with fallback assets.';
   $('checks').append(bcRow);
-  remembered = await readMount();
-  if (remembered) {
-    if (await remembered.handle.queryPermission({mode:'read'}) === 'granted') {
-      current = {...remembered, ...await inspectRoot(remembered.handle)};
-      await saveMount(current);
-    }
-    else { $('reconnect').hidden = false; $('folder').textContent = `Reconnect: ${remembered.name}`; }
-  }
+  remembered = await stage('Reading saved folder connection', () => readMount());
+  // Do not wake a cloud file provider while preparing the launcher.
+  if (remembered) $('reconnect').hidden = false;
   update();
-  if (capabilitiesOK) status(current ? 'Your folder is connected. Press Play to continue.' : 'Ready. Choose the folder containing your extracted browser game.');
+  if (capabilitiesOK) status(remembered ? 'Ready. Reconnect your saved folder or choose another folder.' : 'Ready. Choose the folder containing your extracted browser game.');
   else { status('This browser or GPU is missing: ' + results.filter(([,passed]) => !passed).map(([label]) => label).join(', ') + '. See browser checks below.', true); document.querySelector('details').open = true; }
 }
-boot().catch(error => { status('Could not prepare local playback: ' + error.message, true); });
+update();
+boot().catch(error => { status('Could not prepare local playback: ' + error.message, true); }).finally(() => { busy=false; update(); });

@@ -62,7 +62,7 @@ async (page) => {
   if (reloaded.range !== '2345') throw new Error('Mount did not survive game reload');
   const gameURL = page.url();
   await page.goto(base);
-  await page.getByText('Your folder is connected. Press Play to continue.',{exact:true}).waitFor();
+  await page.getByText('Ready. Reconnect your saved folder or choose another folder.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Disconnect folder',exact:true}).click();
   await page.getByText('Folder disconnected. Your local files and browser saves have not been deleted.',{exact:true}).waitFor();
   const stale = await page.evaluate(async url => (await fetch(url)).status, gameURL);

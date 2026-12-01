@@ -1,6 +1,6 @@
-import {readMount, saveMount} from './storage.mjs?v=6';
-import {findRoot, inspectRoot} from './folder.mjs?v=6';
-import {texturePolicy} from './textures.mjs?v=6';
+import {readMount, saveMount} from './storage.mjs?v=7';
+import {findRoot, inspectRoot} from './folder.mjs?v=7';
+import {texturePolicy} from './textures.mjs?v=7';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
 let current, capabilitiesOK = false, busy = false, nativeBC = false;
@@ -59,7 +59,7 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator) || !window.showDirectoryPicker) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Local-folder access and service workers are required.', true); return;
   }
-  await navigator.serviceWorker.register(new URL('sw.js?v=6', base), {scope:base.pathname, type:'module', updateViaCache:'none'});
+  await navigator.serviceWorker.register(new URL('sw.js?v=7', base), {scope:base.pathname, type:'module', updateViaCache:'none'});
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {

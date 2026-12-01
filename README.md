@@ -109,3 +109,5 @@ This is a confirmed reader defect, but it is NOT confirmed as the cause of the C
 Fatal game-crash messages now stop the loading percentage and display the error plus a Save diagnostics instruction. Bounded local engine diagnostics are enabled to expose IO errors on the next run. No remote upload is enabled.
 
 Deploy all V6 files together. Close old game tabs, reopen the local-folder launcher, verify V6, and launch with the Chromebook preset and Auto textures. If it fails again, save diagnostics before reloading.
+
+V7: On a data-file HTTP 416, reopen the path once using fresh directory/file handles and retry against the new snapshot. Persistent invalid ranges remain 416. IO failure diagnostics now report requested start/end, manifest size, and Content-Range (including provider file size). This is a bounded recovery and diagnostic change; the Chromebook cause is not confirmed. 24 Node tests pass; actual patched worker syntax and detailed 416 error verified. No Chromebook or fresh browser gameplay verification.

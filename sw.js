@@ -1,7 +1,8 @@
-import {patchRuntime} from './runtime-patches.mjs?v=6';
-import {createLocalReader} from './local-reader.mjs?v=6';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=6';
-import {readMount} from './storage.mjs?v=6';
+import {localAssetResponse} from './local-response.mjs?v=7';
+import {patchRuntime} from './runtime-patches.mjs?v=7';
+import {createLocalReader} from './local-reader.mjs?v=7';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=7';
+import {readMount} from './storage.mjs?v=7';
 
 const scope = new URL(self.registration.scope).pathname;
 const gamePrefix = scope + 'game/';
@@ -69,7 +70,12 @@ async function serveGame(request, url) {
       }
       file = new Blob([source]);
     }
-    const response = fileResponse(file, request, mimeType(path === '__support/' ? 'index.html' : path));
+    const response = await localAssetResponse(file, request, mimeType(path === '__support/' ? 'index.html' : path), path.startsWith('data/') ? async () => {
+      // Bypass cached handles for one fresh provider snapshot; never fabricate missing bytes.
+      const parts=pathParts(path); let directory=record.handle;
+      for(const part of parts.slice(0,-1))directory=await directory.getDirectoryHandle(part);
+      return (await directory.getFileHandle(parts.at(-1))).getFile();
+    } : null);
     // Selected asset code can run locally but cannot send game data to third-party services.
     response.headers.set('Content-Security-Policy', "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; object-src 'none'");
     return response;

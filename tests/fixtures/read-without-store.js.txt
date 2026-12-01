@@ -1,0 +1,13 @@
+async function readWithoutStore(id, off, len, dst) {
+	let done = 0;
+	while (done < len) {
+		const pos = off + done, block = Math.floor(pos / MBS);
+		const data = await getMemBlock(id, block);
+		const inBlock = pos - block * MBS, n = Math.min(len - done, data.length - inBlock);
+		if (n <= 0) break;
+		HEAPU8.set(data.subarray(inBlock, inBlock + n), dst + done);
+		done += n;
+	}
+	return done;
+}
+

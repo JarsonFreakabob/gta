@@ -99,3 +99,13 @@ The default Chromebook 8 GB preset uses 640x360 at 30 FPS, low-memory mode and e
 V4 already enabled the engine low-memory profile; V5 adds explicit graphics settings and reduces render-target pixel count by about 56% versus 960x540. This is not a 56% reduction in total RAM. The WebAssembly heap and core engine asset requirements are unchanged. No forced heap cap or premature loading-screen bypass is applied.
 
 Select Chromebook 8 GB, keep texture mode Auto, and start from the local-folder launcher. Deploy all V5 files together to update the hosted site.
+
+## Asset-reader crash candidate fix (v6)
+
+The inspected build 8b0b5899ed used a stale shared-memory typed-array view after asynchronous file reads in its no-store reader. A test growing WebAssembly shared memory during the read reproduced a RangeError with the original function. V6 refreshes the view after every awaited block fetch; the same test then passes. The compatibility change is applied by the service worker while serving io_worker.js. Selected game files remain read-only.
+
+This is a confirmed reader defect, but it is NOT confirmed as the cause of the Chromebook's pgReadData::Worker null-function crash. Engine binary sizes match the supplied GrandV inventory and clipmax.rpf matches the repository checksum. No binary function-call bypass or heap cap is applied.
+
+Fatal game-crash messages now stop the loading percentage and display the error plus a Save diagnostics instruction. Bounded local engine diagnostics are enabled to expose IO errors on the next run. No remote upload is enabled.
+
+Deploy all V6 files together. Close old game tabs, reopen the local-folder launcher, verify V6, and launch with the Chromebook preset and Auto textures. If it fails again, save diagnostics before reloading.

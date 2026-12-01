@@ -1,6 +1,7 @@
-import {createLocalReader} from './local-reader.mjs?v=5';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=5';
-import {readMount} from './storage.mjs?v=5';
+import {patchRuntime} from './runtime-patches.mjs?v=6';
+import {createLocalReader} from './local-reader.mjs?v=6';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=6';
+import {readMount} from './storage.mjs?v=6';
 
 const scope = new URL(self.registration.scope).pathname;
 const gamePrefix = scope + 'game/';
@@ -58,7 +59,7 @@ async function serveGame(request, url) {
       file = await localFile(record, path);
     }
     if (/\.(?:html|js|mjs|css)$/.test(path) || path === '__support/') {
-      let source = rewriteSource(await file.text(), mountPath, record.rootNames || []);
+      let source = rewriteSource(patchRuntime(await file.text(), path), mountPath, record.rootNames || []);
       if (path.startsWith('__support/')) {
         source = source.replace(/(["'])\/(?=\?|["'])/g, '$1' + mountPath);
       }

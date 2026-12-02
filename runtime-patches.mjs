@@ -1,3 +1,4 @@
+import {installFailureNotice} from './failure-ui.mjs?v=11';
 // Compatibility changes to the inspected GrandV browser build; local assets stay read-only.
 export function patchRuntime(source,path) {
  if(path==='b/8b0b5899ed/io_worker.js'&&!source.includes('local-reader-memory-refresh-v1')) {
@@ -7,6 +8,15 @@ export function patchRuntime(source,path) {
  }
  if(path==='b/8b0b5899ed/io_worker.js') {
   source=source.replace("throw new Error('HTTP ' + res.status + ' for ' + f.path);", "throw new Error('HTTP ' + res.status + ' for ' + f.path + ' [local-v7 requested=' + start + '-' + end + ', manifest=' + f.size + ', served=' + res.headers.get('Content-Range') + ']');");
+ }
+ if(path==='launcher_multiplayer.js'&&!source.includes('local-relay-menu-v1')) {
+  source=source.replace('applyPreferences(stored);', `applyPreferences(stored);
+    // local-relay-menu-v1: reuse the password entered on this origin's launcher.
+    try { const pending=JSON.parse(sessionStorage.getItem(KEY)||'null');
+      if(pending?.url==='wss://johnpc.taila0c968.ts.net/relay') {
+        $('mp-key').value=pending.key; $('mp-access').value=pending.key;
+      }
+    } catch {} `);
  }
  if(['game.html','game.movie.html'].includes(path)&&!source.includes('local-crash-report-v1')) {
   source=source.replace("const clientLog=q.get('clientlog')==='1';",'const clientLog=true; // Bounded diagnostics stay on this device.');
@@ -22,6 +32,10 @@ export function patchRuntime(source,path) {
   pct.textContent='Stopped';
  });
  ${anchor}`);
+ }
+ if(['game.html','game.movie.html'].includes(path)&&!source.includes('local-failure-notice-v1')) {
+  source=source.replace(/<body([^>]*)>/i, head=>head+'<script>/* local-failure-notice-v1 */('+installFailureNotice.toString()+')();</script>');
+  source=source.replace("bcHalf:q.get('bchalf')==='1',", "bcHalf:q.get('bchalf')==='1'||(q.get('bchalf')!=='0'&&q.get('low')==='1'),");
  }
  return source;
 }

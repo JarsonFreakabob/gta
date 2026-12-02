@@ -1,8 +1,8 @@
-import {localAssetResponse} from './local-response.mjs?v=9';
-import {patchRuntime} from './runtime-patches.mjs?v=9';
-import {createLocalReader} from './local-reader.mjs?v=9';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=9';
-import {readMount} from './storage.mjs?v=9';
+import {localAssetResponse} from './local-response.mjs?v=11';
+import {patchRuntime} from './runtime-patches.mjs?v=11';
+import {createLocalReader} from './local-reader.mjs?v=11';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=11';
+import {readMount} from './storage.mjs?v=11';
 
 const scope = new URL(self.registration.scope).pathname;
 const gamePrefix = scope + 'game/';
@@ -77,7 +77,7 @@ async function serveGame(request, url) {
       return (await directory.getFileHandle(parts.at(-1))).getFile();
     } : null);
     // Selected asset code can run locally but cannot send game data to third-party services.
-    response.headers.set('Content-Security-Policy', "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; object-src 'none'");
+    response.headers.set('Content-Security-Policy', "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: wss://johnpc.taila0c968.ts.net; object-src 'none'");
     return response;
   } catch (error) {
     const status = error.name === 'NotFoundError' ? 404 : error.name === 'NotAllowedError' ? 403 : 400;

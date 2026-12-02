@@ -117,3 +117,16 @@ V7: On a data-file HTTP 416, reopen the path once using fresh directory/file han
 Service-worker registration/activation, WebGPU detection and reading the saved mount now show their own status and time out after 15 seconds. A remembered folder is shown with Reconnect instead of inspecting cloud-provider files during startup. Explicit folder discovery/validation has a 30-second timeout; a timed-out inspection cannot subsequently save its mount. The Disconnect control is available for remembered mounts. A standalone 20-second watchdog reports launcher module-load failures. No saves/site data are cleared.
 
 29 Node tests passed, including regression reproductions for hanging startup promises, no automatic saved-folder inspection, and the independent script watchdog. App and service-worker syntax checks passed. No fresh Chromebook/full-browser verification. Publish all V8 files together; reconnect a saved folder after opening the launcher. This fixes launcher wait/recovery behavior, not the separate Google Drive zero-byte asset issue.
+
+## Performance choices (v10)
+
+All seven presets target 60 FPS; this is a cap/target, not a measured guarantee. Chromebook 360p remains the default. Additional choices include 25% and 50% of the window, 540p, efficient/balanced 720p, and 1080p. Window-based scaling uses native resolution so the engine honors scale; explicit resolutions use scale 1.
+
+Advanced overrides: engine logical cores (auto/1/2/4/6/8), render size, texture quality, draw distance, population density, detail distance, shadows, post-processing, reflections, grass, and low-memory mode. Reset restores preset values. Core counts size worker pools and are clamped by the engine to detected logical cores; they are not OS CPU affinity. Fewer workers may save memory but can slow loading.
+
+Preset options were checked against a saved copy of this GrandV build's actual graphics_settings.js, touch_art/cpu_settings.js, and launch_url.js. No desktop optimization mod or modified game archive is bundled. Full Chromebook FPS/memory measurements are still required.
+
+## Private multiplayer (v10)
+GitHub Pages stays the main host. Enable Private multiplayer, enter the room and join password, then choose Sandbox in the GrandV launcher. Both players need Tailscale access to johnpc.taila0c968.ts.net. Only that WSS relay is added to the game CSP; game assets remain local. Password is sent to the relay and held in the existing session-only game connection settings, never included in URLs or bundled into the website. Basic two-player pose synchronization only; no GTA Online or mission synchronization. The host PC must stay awake.
+
+V11: persistent fatal-error overlay remains visible after loading UI is removed. Sandbox low-memory presets enable existing bchalf texture-decoder mode (native BC unaffected; bchalf=0 opt-out). This reduces fallback texture resolution, not an external downloaded mod. 33 tests pass and actual saved Story/Sandbox patched scripts parse. Blank-screen root cause remains unconfirmed without a fresh affected-run log. No full gameplay/browser visual verification.

@@ -1,6 +1,8 @@
-import {readMount, saveMount} from './storage.mjs?v=9';
-import {findRoot, inspectRoot} from './folder.mjs?v=9';
-import {texturePolicy} from './textures.mjs?v=9';
+import {prepareMultiplayer} from './multiplayer.mjs?v=11';
+import {launchSettings} from './performance.mjs?v=11';
+import {readMount, saveMount} from './storage.mjs?v=11';
+import {findRoot, inspectRoot} from './folder.mjs?v=11';
+import {texturePolicy} from './textures.mjs?v=11';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
 let current, capabilitiesOK = false, busy = true, nativeBC = false;
@@ -28,6 +30,8 @@ function update() {
   $('folder').textContent = current ? `Connected: ${current.name} · read-only` : remembered ? `Saved folder: ${remembered.name}. Reconnect to check access.` : 'No folder connected';
 }
 $('texture-mode').addEventListener('change', update);
+const performanceKeys=['render','cores','texturequality','drawdistance','density','lodscale','shadows','postfx','reflectionquality','grassquality','low'];
+$('reset-performance').addEventListener('click',()=>{for(const key of performanceKeys)$('perf-'+key).value='';});
 async function connect(handle) {
   busy = true; update(); status('Checking the game folder and engine files…');
   try {
@@ -59,16 +63,17 @@ $('forget').addEventListener('click', async () => {
 $('play').addEventListener('click', async () => {
   if (!current || !capabilitiesOK || !texturePolicy(nativeBC,current.bcFallback,$('texture-mode').value).allowed) return;
   try {
+    if (!await prepareMultiplayer(current.build)) return;
     if (await current.handle.requestPermission({mode:'read'}) !== 'granted') throw new Error('Read permission is required. Reconnect the folder.');
     // noStore avoids duplicating already-local game archives into the engine's OPFS cache.
-    location.href = new URL(`game/${current.id}/${current.entryPage || "index.html"}?${$('preset').value}&nocache=1&bcfallback=${$('texture-mode').value}`, base).href;
+    location.href = new URL(`game/${current.id}/${current.entryPage || "index.html"}?${launchSettings($('preset').value,Object.fromEntries(performanceKeys.map(key=>[key,$('perf-'+key).value])))}&nocache=1&bcfallback=${$('texture-mode').value}`, base).href;
   } catch (error) { status(error.message, true); }
 });
 async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator) || !window.showDirectoryPicker) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Local-folder access and service workers are required.', true); return;
   }
-  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=9', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=11', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
   await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {

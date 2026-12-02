@@ -1,8 +1,8 @@
-import {localAssetResponse} from './local-response.mjs?v=11';
-import {patchRuntime} from './runtime-patches.mjs?v=11';
-import {createLocalReader} from './local-reader.mjs?v=11';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=11';
-import {readMount} from './storage.mjs?v=11';
+import {localAssetResponse} from './local-response.mjs?v=12';
+import {patchRuntime} from './runtime-patches.mjs?v=12';
+import {createLocalReader} from './local-reader.mjs?v=12';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=12';
+import {readMount} from './storage.mjs?v=12';
 
 const scope = new URL(self.registration.scope).pathname;
 const gamePrefix = scope + 'game/';

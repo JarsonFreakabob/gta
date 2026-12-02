@@ -1,10 +1,16 @@
-import {localAssetResponse} from './local-response.mjs?v=12';
-import {patchRuntime} from './runtime-patches.mjs?v=12';
-import {createLocalReader} from './local-reader.mjs?v=12';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=12';
-import {readMount} from './storage.mjs?v=12';
+import {loadRelay} from './relay-config.mjs?v=13';
+import {localAssetResponse} from './local-response.mjs?v=13';
+import {patchRuntime} from './runtime-patches.mjs?v=13';
+import {createLocalReader} from './local-reader.mjs?v=13';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=13';
+import {readMount} from './storage.mjs?v=13';
 
 const scope = new URL(self.registration.scope).pathname;
+let relayOrigin='', relayChecked=0;
+async function currentRelayOrigin(){
+ if(Date.now()-relayChecked>30000){try{relayOrigin=new URL(await loadRelay()).origin}catch{relayOrigin=''}relayChecked=Date.now();}
+ return relayOrigin;
+}
 const gamePrefix = scope + 'game/';
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
@@ -77,7 +83,7 @@ async function serveGame(request, url) {
       return (await directory.getFileHandle(parts.at(-1))).getFile();
     } : null);
     // Selected asset code can run locally but cannot send game data to third-party services.
-    response.headers.set('Content-Security-Policy', "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: wss://johnpc.taila0c968.ts.net; object-src 'none'");
+    response.headers.set('Content-Security-Policy', "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: " + await currentRelayOrigin() + "; object-src 'none'");
     return response;
   } catch (error) {
     const status = error.name === 'NotFoundError' ? 404 : error.name === 'NotAllowedError' ? 403 : 400;

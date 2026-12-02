@@ -1,7 +1,9 @@
-const RELAY='wss://johnpc.taila0c968.ts.net/relay';
+import {loadRelay} from './relay-config.mjs?v=13';
+let RELAY='';
 const panel=document.createElement('details');
-panel.innerHTML=`<summary>Public multiplayer (20-player relay)</summary><p>One shared server; a join password is required. Choose Sandbox in the game launcher.</p><label><input id="relay-enabled" type="checkbox"> Enable multiplayer</label><label>Room <input id="relay-room" value="gta" readonly maxlength="32"></label><label>Join password <input id="relay-password" type="password" autocomplete="current-password"></label><p>Relay: <code>${RELAY}</code></p>`;
+panel.innerHTML=`<summary>Public multiplayer (20-player relay)</summary><p>One shared server; a join password is required. Choose Sandbox in the game launcher.</p><label><input id="relay-enabled" type="checkbox"> Enable multiplayer</label><label>Room <input id="relay-room" value="gta" readonly maxlength="32"></label><label>Join password <input id="relay-password" type="password" autocomplete="current-password"></label><p>Relay: <code id="relay-address">Waiting for server address</code></p>`;
 document.getElementById('status').before(panel);
+loadRelay().then(url=>{RELAY=url;document.getElementById('relay-address').textContent=url}).catch(error=>{document.getElementById('relay-address').textContent=error.message});
 export async function prepareMultiplayer(build){
  const status=document.getElementById('status');
  if(!document.getElementById('relay-enabled').checked){localStorage.setItem('gta5.multiplayer.server.v1',JSON.stringify({sameHost:false,url:RELAY,room:'gta',enabled:false}));sessionStorage.removeItem('gta5.multiplayer.pending.v1');return true;}
@@ -9,6 +11,7 @@ export async function prepareMultiplayer(build){
  if(!/^[A-Za-z0-9_-]{1,32}$/.test(room)||!key){status.textContent='Enter a room name and join password.';return false;}
  status.textContent='Checking multiplayer access...';
  try{
+  RELAY=await loadRelay();document.getElementById('relay-address').textContent=RELAY;
   await new Promise((resolve,reject)=>{
    const ws=new WebSocket(RELAY);let settled=false;
    const finish=error=>{if(settled)return;settled=true;clearTimeout(timer);ws.close();error?reject(error):resolve();};

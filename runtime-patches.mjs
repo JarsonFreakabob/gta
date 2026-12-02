@@ -1,4 +1,4 @@
-import {installFailureNotice} from './failure-ui.mjs?v=12';
+import {installFailureNotice} from './failure-ui.mjs?v=13';
 // Compatibility changes to the inspected GrandV browser build; local assets stay read-only.
 export function patchRuntime(source,path) {
  if(path==='b/8b0b5899ed/io_worker.js'&&!source.includes('local-reader-memory-refresh-v1')) {
@@ -13,7 +13,7 @@ export function patchRuntime(source,path) {
   source=source.replace('applyPreferences(stored);', `applyPreferences(stored);
     // local-relay-menu-v1: reuse the password entered on this origin's launcher.
     try { const pending=JSON.parse(sessionStorage.getItem(KEY)||'null');
-      if(pending?.url==='wss://johnpc.taila0c968.ts.net/relay') {
+      if(pending?.url && /^wss:\\/\\/[-a-z0-9]+\\.trycloudflare\\.com\\/relay$/.test(pending.url)) {
         $('mp-key').value=pending.key; $('mp-access').value=pending.key;
       }
     } catch {} `);

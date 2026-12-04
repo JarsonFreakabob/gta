@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {findRoot, inspectRoot, fileAt} from '../folder.mjs';
+import {batchResponse} from '../core.mjs';
 
 const drive = await import('../drive.mjs').catch(error => {
   if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
@@ -100,6 +101,14 @@ test('Drive slices match Blob clipping semantics and supply byte arrays and blob
   assert.equal(await file.slice(-3).text(), '789');
   assert.equal(file.slice(20,40).size,0);
   assert.equal(await file.slice(20,40).text(),'');
+});
+test('Drive batch combines nearby ranges and reuses bytes across reopened handles',async()=>{
+ const source=fixture(),root=await mount(source);
+ const response=await batchResponse([['archive.bin',1,3],['archive.bin',5,7]],name=>fileAt(root,'data/'+name));
+ assert.equal(await response.text(),'123567');
+ assert.equal(source.requests.filter(x=>x.url.searchParams.get('alt')==='media').length,1);
+ assert.equal(await (await fileAt(root,'data/archive.bin')).slice(2,4).text(),'23');
+ assert.equal(source.requests.filter(x=>x.url.searchParams.get('alt')==='media').length,1);
 });
 
 test('Drive CORS responses can hide Content-Range while exact partial bytes remain readable',async()=>{

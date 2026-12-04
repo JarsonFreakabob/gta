@@ -1,10 +1,10 @@
-import {loadRelay} from './relay-config.mjs?v=16';
-import {localAssetResponse} from './local-response.mjs?v=16';
-import {patchRuntime} from './runtime-patches.mjs?v=16';
-import {createLocalReader} from './local-reader.mjs?v=16';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=16';
-import {readMount} from './storage.mjs?v=16';
-import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=16';
+import {loadRelay} from './relay-config.mjs?v=17';
+import {localAssetResponse} from './local-response.mjs?v=17';
+import {patchRuntime} from './runtime-patches.mjs?v=17';
+import {createLocalReader} from './local-reader.mjs?v=17';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=17';
+import {readMount} from './storage.mjs?v=17';
+import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=17';
 
 const scope = new URL(self.registration.scope).pathname;
 let relayOrigin='', relayChecked=0;

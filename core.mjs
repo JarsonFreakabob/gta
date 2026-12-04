@@ -85,9 +85,14 @@ export async function batchResponse(runs, getFile) {
     pieces.push(piece);
   }
   // Remote files expose lazy slices; validate the entire batch before any downloads.
-  for (let index = 0; index < pieces.length; index++) {
-    if (!(pieces[index] instanceof Blob)) pieces[index] = await pieces[index].blob();
-  }
+  let next=0, failed=false;
+  await Promise.all(Array.from({length:Math.min(4,pieces.length)},async()=>{
+    while(!failed&&next<pieces.length){
+      const index=next++;
+      try { if (!(pieces[index] instanceof Blob)) pieces[index] = await pieces[index].blob(); }
+      catch(error){failed=true;throw error}
+    }
+  }));
   // Fetch consumers receive decoded bytes. Do not set Content-Encoding on synthetic responses.
   return new Response(new Blob(pieces), {headers:{...isolationHeaders,
     'Content-Type':'application/octet-stream', 'Content-Length':String(total), 'X-Run-Lengths':lengths.join(',')}});

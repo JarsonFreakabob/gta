@@ -25,6 +25,12 @@ This route supports private folders and needs no Cloud setup. If the provider ex
 
 ## Troubleshooting
 
+### Loading performance
+
+V17 reuses up to 16 MiB of downloaded ranges in memory (at most 128 entries), shares concurrent duplicate reads, and combines nearby batch ranges when their gap is at most 16 KiB and the total request is at most 4 MiB. Batches download up to four pieces concurrently; the Drive reader limits active media requests to four per mount. Returned bytes keep the original request order.
+
+The cache is temporary and does not use device storage. Reconnect after changing uploaded files; each connection uses a new cache, and service-worker restarts discard it. A cold load still downloads the required assets. These changes reduce repeated requests and serial waiting; no full-game loading-time benchmark is claimed, and Google network blocks still apply.
+
 - **Browser could not read Google Drive's response:** a live test received Google's HTTP 403 automated-query block without CORS headers. The browser cannot read that page, so this can look like a connection failure. Wait before retrying; if using a VPN, check Google access without it. The same symptom can also come from a network or browser filter. A new API key does not fix a network-level Google block. Offline Files access avoids streaming requests during play.
 
 - **403 / permission denied:** confirm sharing and downloads are allowed. The site owner should check API restrictions or quota. Google can also apply download limits.

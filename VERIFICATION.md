@@ -1,5 +1,11 @@
 # Version 2 verification — 2026-11-30
 
+## Streaming performance (v17)
+
+57 Node tests pass. New tests exercise grouped byte reads, concurrent duplicate requests, cache reuse across file handles, byte/entry eviction, file/mount isolation, failure recovery and bounded concurrency. The adapter fixture combines two nearby reads into one request and performs a repeated subrange read with no extra download. This is a request-count proof, not a real-game loading-time measurement. Google previously returned an automated-query network block; these changes do not bypass or clear it.
+
+The Edge local and mock-Drive browser fixtures pass, including SW restart/reconnect/disconnect and rejection of an ignored range on an uncached file. Media requests fell from 33 to 23 in this fixture. Independent review found no material issues; syntax and diff checks pass.
+
 ## Drive availability follow-up (v16)
 
 The live launcher connected successfully once, but repeated real Drive checks subsequently returned Google's HTTP 403 HTML automated-query block, without Access-Control-Allow-Origin. A fresh browser test reproduced the unreadable response. Drive streaming is therefore not confirmed reliable on this network. V16 improves the error guidance; it does not remove Google's block. Full gameplay remains unverified.

@@ -1,4 +1,5 @@
-import {fileResponse} from './core.mjs?v=16';
+import {fileResponse} from './core.mjs?v=17';
+import {createRangeReader} from './range-reader.mjs?v=17';
 
 const identifier = /^[A-Za-z0-9_-]+$/;
 const folderMime = 'application/vnd.google-apps.folder';
@@ -128,12 +129,15 @@ export async function createDriveDirectory(config, {fetchImpl = fetch} = {}) {
   }
   const saved = {folderId:config.folderId,apiKey:config.apiKey.trim(),...(config.resourceKey ? {resourceKey:config.resourceKey} : {})};
   const request = apiClient(saved,fetchImpl);
+  const readRanges = createRangeReader((read,start,end)=>read(start,end));
+  const directories = new Map(), files = new Map();
   const initialKeys = saved.resourceKey ? new Map([[saved.folderId,saved.resourceKey]]) : new Map();
   const metadata = checkMetadata(await request('files/'+saved.folderId,{fields:metadataFields,supportsAllDrives:true},resourceHeader(initialKeys),readJSON),saved.folderId);
   if (metadata.mimeType !== folderMime) throw failure('The Google Drive link must select the actual game folder, not a file or shortcut.',400);
   if (!metadata.resourceKey && saved.resourceKey) metadata.resourceKey = saved.resourceKey;
 
   function directory(item, ancestorKeys) {
+    if (directories.has(item.id)) return directories.get(item.id);
     const keys = new Map(ancestorKeys);
     if (item.resourceKey) keys.set(item.id,item.resourceKey);
     const directoryConfig = {folderId:item.id,apiKey:saved.apiKey,...(item.resourceKey ? {resourceKey:item.resourceKey} : {})};
@@ -165,7 +169,7 @@ export async function createDriveDirectory(config, {fetchImpl = fetch} = {}) {
       if (!child) throw new DOMException('Google Drive file or folder was not found.','NotFoundError');
       return child;
     }
-    return {
+    const result = {
       kind:'drive',name:item.name,config:directoryConfig,
       async *keys() { yield* (await children()).keys(); },
       async getDirectoryHandle(name) {
@@ -180,9 +184,12 @@ export async function createDriveDirectory(config, {fetchImpl = fetch} = {}) {
         const child = await childNamed(name);
         if (child.mimeType === folderMime) throw new DOMException('Google Drive entry is not a file.','TypeMismatchError');
         const size = checkBlob(child);
-        return {kind:'file',name:child.name,async getFile() { return remoteFile(child,size,request,resourceHeader(keys,child)); }};
+        if (!files.has(child.id)) files.set(child.id,remoteFile(child,size,request,resourceHeader(keys,child),readRanges));
+        return {kind:'file',name:child.name,async getFile() { return files.get(child.id); }};
       },
     };
+    directories.set(item.id,result);
+    return result;
   }
   return directory(metadata,initialKeys);
 }
@@ -193,8 +200,9 @@ function relativeOffset(value, size, fallback) {
   const integer = Number.isNaN(number) ? 0 : Math.trunc(number);
   return integer < 0 ? Math.max(size+integer,0) : Math.min(integer,size);
 }
-function remoteFile(item, size, request, keys) {
-  async function readRange(start, end) {
+function remoteFile(item, size, request, keys, readRanges) {
+  const readRange=(start,end)=>readRanges(readDirect,start,end);
+  async function readDirect(start, end) {
     if (end <= start) return new Uint8Array();
     return request('files/'+item.id,{alt:'media',supportsAllDrives:true},keys,async response => {
       if (response.status !== 206) { await cancelBody(response); throw failure('Google Drive ignored the requested byte range. Use the Files picker with an offline copy.'); }

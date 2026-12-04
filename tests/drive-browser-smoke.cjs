@@ -22,7 +22,7 @@ const files = {
   'b/test/io_worker.js': `postMessage({isolation:crossOriginIsolated,shared:typeof SharedArrayBuffer!=='undefined',url:location.pathname});`,
   'b/test/wgpu_worker.js':'/* test */','b/test/game.js':'/* test */',
   'b/test/game.wasm':Buffer.from([0,97,115,109,1,0,0,0]),
-  'data/manifest.json':'{}','data/one.bin':'0123456789'
+  'data/manifest.json':'{}','data/one.bin':'0123456789','data/uncached.bin':'0123456789'
 };
 const mimeFolder='application/vnd.google-apps.folder';
 const nodes=new Map([['root',{id:'root',name:'Shared upload',mimeType:mimeFolder,resourceKey:'root-key',children:[]}]]);
@@ -62,7 +62,7 @@ const server=http.createServer(async(req,res)=>{
       assert.ok(header.includes(node.id+'/'+node.resourceKey));
       const match=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');assert.ok(match);
       const a=Number(match[1]),b=Number(match[2]);media.push({name:node.name,a,b});
-      if(ignoredRange&&node.name==='one.bin'){res.writeHead(200);return res.end(node.bytes)}
+      if(ignoredRange&&node.name==='uncached.bin'){res.writeHead(200);return res.end(node.bytes)}
       res.writeHead(206,{'Content-Range':`bytes ${a}-${b}/${node.size}`,'Content-Length':String(b-a+1)});return res.end(node.bytes.subarray(a,b+1));
     }
     if(!url.pathname.startsWith('/gta/')){res.writeHead(404);return res.end()}
@@ -104,7 +104,7 @@ const server=http.createServer(async(req,res)=>{
     const cdp=await context.newCDPSession(page);await cdp.send('ServiceWorker.enable');await cdp.send('ServiceWorker.stopAllWorkers');
     await page.reload();assert.equal((await result()).batch,'12389');
     ignoredRange=true;
-    const rangeFailure=await page.evaluate(async()=>{const response=await fetch('./data/one.bin',{headers:{Range:'bytes=1-2'}});return {status:response.status,text:await response.text()}});
+    const rangeFailure=await page.evaluate(async()=>{const response=await fetch('./data/uncached.bin',{headers:{Range:'bytes=1-2'}});return {status:response.status,text:await response.text()}});
     assert.equal(rangeFailure.status,502);assert.match(rangeFailure.text,/ignored/);ignoredRange=false;
     const gameURL=page.url();await page.goto(origin+'/gta/');
     await page.getByRole('button',{name:'Reconnect folder',exact:true}).waitFor();

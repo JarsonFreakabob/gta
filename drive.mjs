@@ -1,4 +1,4 @@
-import {fileResponse} from './core.mjs?v=15';
+import {fileResponse} from './core.mjs?v=16';
 
 const identifier = /^[A-Za-z0-9_-]+$/;
 const folderMime = 'application/vnd.google-apps.folder';
@@ -95,7 +95,7 @@ function apiClient(config, fetchImpl) {
     } catch (error) {
       if (controller.signal.aborted) throw failure('Google Drive timed out. Check the connection or use the Files picker with an offline copy.',504);
       if (Number.isInteger(error?.status)) throw error;
-      throw failure('Cannot reach Google Drive. Check your connection, API key restrictions and public folder access.');
+      throw failure('The browser could not read Google Drive’s response. Google may be temporarily blocking downloads from your network, or a network/browser filter may be interfering. Wait before reconnecting. If you use a VPN, check Google access with it disconnected. For reliable offline access, make the files available offline and use Choose game folder.');
     } finally { clearTimeout(timeout); }
   };
 }

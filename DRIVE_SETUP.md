@@ -25,6 +25,8 @@ This route supports private folders and needs no Cloud setup. If the provider ex
 
 ## Troubleshooting
 
+- **Browser could not read Google Drive's response:** a live test received Google's HTTP 403 automated-query block without CORS headers. The browser cannot read that page, so this can look like a connection failure. Wait before retrying; if using a VPN, check Google access without it. The same symptom can also come from a network or browser filter. A new API key does not fix a network-level Google block. Offline Files access avoids streaming requests during play.
+
 - **403 / permission denied:** confirm sharing and downloads are allowed. The site owner should check API restrictions or quota. Google can also apply download limits.
 - **404 / missing file:** verify the link/resource key and that all release parts were extracted/uploaded completely.
 - **429 / quota:** wait and reconnect or use offline Files access. There is no automatic large-download retry loop.

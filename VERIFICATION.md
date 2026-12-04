@@ -1,5 +1,9 @@
 # Version 2 verification — 2026-11-30
 
+## Drive availability follow-up (v16)
+
+The live launcher connected successfully once, but repeated real Drive checks subsequently returned Google's HTTP 403 HTML automated-query block, without Access-Control-Allow-Origin. A fresh browser test reproduced the unreadable response. Drive streaming is therefore not confirmed reliable on this network. V16 improves the error guidance; it does not remove Google's block. Full gameplay remains unverified.
+
 ## Drive browser compatibility (v15)
 
 - Live-browser investigation confirmed a valid HTTP 206 with a correct wire Content-Range, while Google excludes that header from Access-Control-Expose-Headers and browser JavaScript receives null.

@@ -1,4 +1,4 @@
-import {fileResponse} from './core.mjs?v=14';
+import {fileResponse} from './core.mjs?v=15';
 
 const identifier = /^[A-Za-z0-9_-]+$/;
 const folderMime = 'application/vnd.google-apps.folder';
@@ -198,8 +198,12 @@ function remoteFile(item, size, request, keys) {
     if (end <= start) return new Uint8Array();
     return request('files/'+item.id,{alt:'media',supportsAllDrives:true},keys,async response => {
       if (response.status !== 206) { await cancelBody(response); throw failure('Google Drive ignored the requested byte range. Use the Files picker with an offline copy.'); }
-      const contentRange = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range') || '');
-      if (!contentRange || Number(contentRange[1]) !== start || Number(contentRange[2]) !== end-1 || Number(contentRange[3]) !== size) {
+      const rangeHeader = response.headers.get('Content-Range');
+      const contentRange = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(rangeHeader || '');
+      // Drive does not expose Content-Range through CORS. Keep checking every
+      // readable header, require 206 above, and verify the exact byte count below.
+      const hiddenByCORS = rangeHeader === null && response.type === 'cors';
+      if (!hiddenByCORS && (!contentRange || Number(contentRange[1]) !== start || Number(contentRange[2]) !== end-1 || Number(contentRange[3]) !== size)) {
         await cancelBody(response); throw failure('Google Drive returned a mismatched Content-Range. The file may have changed; reconnect the folder.');
       }
       const contentLength = response.headers.get('Content-Length');

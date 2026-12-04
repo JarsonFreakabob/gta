@@ -1,6 +1,6 @@
 # Google Drive game files
 
-V14 supports the Chromebook Files app and direct shared-folder links. Use the complete **extracted browser game**, including `b/`, `data/`, and original launcher pages. ZIPs, normal GTA installations and Drive shortcuts are not compatible folders.
+V15 supports the Chromebook Files app and direct shared-folder links. Use the complete **extracted browser game**, including `b/`, `data/`, and original launcher pages. ZIPs, normal GTA installations and Drive shortcuts are not compatible folders.
 
 ## Stream from a shared folder link
 

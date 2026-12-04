@@ -1,5 +1,11 @@
 # Version 2 verification — 2026-11-30
 
+## Drive browser compatibility (v15)
+
+- Live-browser investigation confirmed a valid HTTP 206 with a correct wire Content-Range, while Google excludes that header from Access-Control-Expose-Headers and browser JavaScript receives null.
+- CORS responses now accept an unavailable Content-Range only after checking 206 and exact bounded byte counts/Content-Length. Readable mismatched ranges, ignored ranges and truncated bodies still fail. A regression reproduced the failure before the fix; 51 Node tests and both browser transport fixtures pass.
+- Versioned module URLs were advanced together to refresh the page and service-worker code.
+
 ## Google Drive source (v14) — 2026-12-04
 
 - 50 Node tests pass, including lazy Drive metadata, resource keys, range validation, bounded streaming, remote batches, saved Drive reconnection and site-key configuration.

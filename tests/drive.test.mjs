@@ -101,6 +101,23 @@ test('Drive slices match Blob clipping semantics and supply byte arrays and blob
   assert.equal(file.slice(20,40).size,0);
   assert.equal(await file.slice(20,40).text(),'');
 });
+
+test('Drive CORS responses can hide Content-Range while exact partial bytes remain readable',async()=>{
+ const source=fixture(undefined,{respond(url,init,nodes){
+  if(url.searchParams.get('alt')!=='media')return;
+  const node=nodes.get(url.pathname.split('/').at(-1));
+  const [,a,b]=/^bytes=(\d+)-(\d+)$/.exec(new Headers(init.headers).get('Range'));
+  const bytes=node.bytes.slice(Number(a),Number(b)+1);
+  const response=new Response(bytes,{status:206,headers:{'Content-Length':String(bytes.length)}});
+  Object.defineProperty(response,'type',{value:'cors'});
+  return response;
+ }});
+ const file=await fileAt(await mount(source),'data/archive.bin');
+ const response=await drive.driveAssetResponse(file,new Request('https://test/game',{headers:{Range:'bytes=2-5'}}));
+ assert.equal(response.status,206);
+ assert.equal(response.headers.get('Content-Range'),'bytes 2-5/10');
+ assert.equal(await response.text(),'2345');
+});
 test('Drive responses preserve range, suffix, HEAD, 416 and empty-file metadata', async () => {
   const source = fixture({'data/archive.bin':'0123456789','empty.bin':''}), root = await mount(source), file = await fileAt(root,'data/archive.bin');
   assert.equal(typeof drive.driveAssetResponse, 'function', 'Drive response adapter must exist');

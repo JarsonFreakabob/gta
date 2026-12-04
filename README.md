@@ -1,6 +1,12 @@
-# Grand V: local-folder player for GitHub Pages — v3
+# Grand V: folder and Google Drive player for GitHub Pages — v14
 
-This static website lets you choose this project's **extracted browser-game folder** and play with files read directly from your computer. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
+This static website lets you choose this project's **extracted browser-game folder** or connect a shared Google Drive folder and play with files read as needed. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
+
+## Google Drive (v14)
+
+Use **Choose game folder** for Chromebook Files / Drive for desktop after making files available offline, including private folders. Or expand **Load from a Google Drive link** and paste an already shared folder link. Players do not need an API key or sign-in: deployment supplies one site-owned browser key, restricted to this Pages origin and the Drive API. The transport validates the engine and reads archive ranges without a proxy or full-installation cache.
+
+See [Drive setup and troubleshooting](./DRIVE_SETUP.md) for key configuration, sharing, resource keys and provider limitations. Disconnect removes saved connection information and leaves files and game saves intact. Controlled fixtures verify the transport; actual game/Chromebook testing requires the files, key and device.
 
 ## Publish
 
@@ -55,13 +61,13 @@ Folder access may need to be granted again after restarting the browser. Use **R
 
 ## Requirements and limitations
 
-- Desktop Chrome/Edge, HTTPS, service workers, IndexedDB and File System Access.
+- Desktop Chrome/Edge, HTTPS, service workers and IndexedDB. The local picker also requires File System Access; Drive links need an accessible shared folder and the site's configured Drive access.
 - WebGPU, hardware acceleration, OffscreenCanvas and shared WebAssembly memory64. The launcher checks these before enabling Play.
 - Firefox, Safari and mobile are not supported by this folder-picker implementation.
 - Open the published site directly, not in an iframe or by double-clicking `index.html`.
 - Browser security settings that block service workers or storage prevent local playback.
 - This is a local transport adapter for the existing engine. It does not fix upstream renderer, mission, GPU, or memory problems.
-- No third-party asset host or remote game-download fallback is used. Missing files return local errors. The engine receives a CSP blocking third-party connections.
+- Files come from the selected local folder or explicitly connected Drive folder. Missing files return errors, with no unrelated asset-host fallback. The engine's CSP blocks third-party connections; Drive reads are made by the transport service worker.
 - The launcher and transport were tested with a small browser fixture, including nested workers and shared memory. The actual newer launcher files also passed a browser fixture test. Full gameplay has not been verified.
 
 ## Test locally (development only)

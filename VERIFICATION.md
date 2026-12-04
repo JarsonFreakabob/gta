@@ -1,5 +1,13 @@
 # Version 2 verification — 2026-11-30
 
+## Google Drive source (v14) — 2026-12-04
+
+- 50 Node tests pass, including lazy Drive metadata, resource keys, range validation, bounded streaming, remote batches, saved Drive reconnection and site-key configuration.
+- Edge transport fixtures pass for local files and mocked Drive API responses through the actual service worker: isolation, nested workers, range/batch/HEAD, missing files, streaming WASM, synchronous worker XHR, reload, service-worker restart, reconnect, disconnect and ignored-range rejection. GPU detection is stubbed for fixtures; this is not a graphics benchmark.
+- Read-only API validation of the supplied real Drive folder resolves GrandV-assets/mirror/playgta5.com, build 8b0b5899ed and launcher.html. Required engine/WASM headers, manifest archive size and first/last archive bytes pass. This API check alone does not prove browser CORS or full gameplay.
+- Players enter only a shared folder link. A dedicated Drive-only browser key restricted to the Pages origin is injected into the Pages artifact from a repository Actions secret; the key is not committed. Offline Files access remains available for private folders.
+- No full gameplay or physical Chromebook performance verification is claimed.
+
 - 12 Node tests cover legacy/new folder recognition, selecting the gta parent, required Story runtime files, scoped root assets, media MIME types, save filesystem preservation, service-worker survival, ranges, HEAD and batch reads.
 - Read-only inspection against the actual H: drive installation resolved GrandV-assets/mirror/playgta5.com, game.html, launcher.html, build 8b0b5899ed and the Story runtime. Only required metadata/source files and four-byte WASM headers were read; this was not a full integrity scan.
 - A browser fixture copied 105 launcher/runtime/support files from that installation into temporary browser storage. The original GrandV launcher loaded with shared memory enabled, its Start button enabled and no uncaught page errors. All 28 game-page script/style requests succeeded, including root-level resources. Story WASM range plumbing returned 206 and its expected signature. The test uses a tiny substitute WASM module; it does not execute the full GTA engine.

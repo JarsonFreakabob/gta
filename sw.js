@@ -1,9 +1,10 @@
-import {loadRelay} from './relay-config.mjs?v=13';
-import {localAssetResponse} from './local-response.mjs?v=13';
-import {patchRuntime} from './runtime-patches.mjs?v=13';
-import {createLocalReader} from './local-reader.mjs?v=13';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=13';
-import {readMount} from './storage.mjs?v=13';
+import {loadRelay} from './relay-config.mjs?v=14';
+import {localAssetResponse} from './local-response.mjs?v=14';
+import {patchRuntime} from './runtime-patches.mjs?v=14';
+import {createLocalReader} from './local-reader.mjs?v=14';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=14';
+import {readMount} from './storage.mjs?v=14';
+import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=14';
 
 const scope = new URL(self.registration.scope).pathname;
 let relayOrigin='', relayChecked=0;
@@ -16,12 +17,14 @@ self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
 let readerId, reader;
-function localFile(record, path) {
+function assetFile(record, path) {
   if (readerId !== record.id) {
     readerId = record.id;
-    reader = createLocalReader(record.handle);
+    reader = record.kind === 'drive' ? createDriveDirectory(record.drive).then(root => createLocalReader(root)) : Promise.resolve(createLocalReader(record.handle));
+    const pending = reader;
+    pending.catch(() => { if (reader === pending) readerId = null; });
   }
-  return reader(path);
+  return reader.then(read => read(path));
 }
 function errorResponse(status, message) {
   return new Response(message, {status, headers:{...isolationHeaders, 'Content-Type':'text/plain; charset=utf-8'}});
@@ -38,7 +41,7 @@ async function serveGame(request, url) {
     pathParts(path);
     const record = await readMount();
     if (!record || record.id !== id) return errorResponse(410, 'Folder disconnected or changed. Return to ' + scope + ' and select it again.');
-    if (await record.handle.queryPermission({mode:'read'}) !== 'granted') {
+    if (record.kind !== 'drive' && await record.handle.queryPermission({mode:'read'}) !== 'granted') {
       return errorResponse(403, 'Folder permission expired. Return to ' + scope + ' and reconnect the folder.');
     }
     if (path.startsWith('userdata/') || path.startsWith('__lan/') || path.startsWith('__local/')) {
@@ -52,7 +55,7 @@ async function serveGame(request, url) {
       if (Number(request.headers.get('Content-Length')) > 1024 * 1024) return errorResponse(413, 'Batch request too large');
       const body = await request.text();
       if (body.length > 1024 * 1024) return errorResponse(413, 'Batch request too large');
-      return await batchResponse(JSON.parse(body), name => localFile(record, 'data/' + name));
+      return await batchResponse(JSON.parse(body), name => assetFile(record, 'data/' + name));
     }
     if (!['GET','HEAD'].includes(request.method)) return errorResponse(405, 'Unsupported local request method');
     // Upstream support tools are bundled as static files, then scoped to this local game.
@@ -63,7 +66,7 @@ async function serveGame(request, url) {
       if (!response.ok) return errorResponse(404, 'Support file missing');
       file = await response.blob();
     } else {
-      file = await localFile(record, path);
+      file = await assetFile(record, path);
     }
     if (/\.(?:html|js|mjs|css)$/.test(path) || path === '__support/') {
       let source = rewriteSource(patchRuntime(await file.text(), path), mountPath, record.rootNames || []);
@@ -76,7 +79,8 @@ async function serveGame(request, url) {
       }
       file = new Blob([source]);
     }
-    const response = await localAssetResponse(file, request, mimeType(path === '__support/' ? 'index.html' : path), path.startsWith('data/') ? async () => {
+    const type = mimeType(path === '__support/' ? 'index.html' : path);
+    const response = file.kind === 'drive' ? await driveAssetResponse(file, request, type) : await localAssetResponse(file, request, type, record.kind !== 'drive' && path.startsWith('data/') ? async () => {
       // Bypass cached handles for one fresh provider snapshot; never fabricate missing bytes.
       const parts=pathParts(path); let directory=record.handle;
       for(const part of parts.slice(0,-1))directory=await directory.getDirectoryHandle(part);
@@ -86,8 +90,8 @@ async function serveGame(request, url) {
     response.headers.set('Content-Security-Policy', "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: " + await currentRelayOrigin() + "; object-src 'none'");
     return response;
   } catch (error) {
-    const status = error.name === 'NotFoundError' ? 404 : error.name === 'NotAllowedError' ? 403 : 400;
-    return errorResponse(status, `Cannot read local asset ${path}: ${error.message}. Return to ${scope} to select the complete project asset folder.`);
+    const status = Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? error.status : error.name === 'NotFoundError' ? 404 : error.name === 'NotAllowedError' ? 403 : 400;
+    return errorResponse(status, `Cannot read game asset ${path}: ${error.message}. Return to ${scope} to reconnect your game folder.`);
   }
 }
 async function withIsolation(request) {

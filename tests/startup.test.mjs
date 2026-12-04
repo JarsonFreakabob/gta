@@ -2,18 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-async function run({ready=Promise.resolve(),record=null,gpuHang=false,storageHang=false,registerHang=false}={}) {
- const nodes=new Map(); const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',value:'auto',hidden:true,disabled:true,classList:{toggle(){}},addEventListener(){},append(){}});return nodes.get(id)};
+async function run({ready=Promise.resolve(),record=null,gpuHang=false,storageHang=false,registerHang=false,driveRoot=null,inspectInfo=null,driveConfig={apiKey:'browser-key'}}={}) {
+ const nodes=new Map(); const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',value:'auto',hidden:true,disabled:true,handlers:{},classList:{toggle(){}},addEventListener(type,handler){this.handlers[type]=handler},append(){}});return nodes.get(id)};
  let inspections=0;
+ const saved=[];
  const ctx=vm.createContext({URL,URLSearchParams,Promise,Error,Set,Uint8Array,WebAssembly,SharedArrayBuffer,OffscreenCanvas:class{},isSecureContext:true,crossOriginIsolated:true,
  document:{getElementById:node,createElement:()=>node('li'),querySelector:()=>node('details')},window:{showDirectoryPicker(){}},
  navigator:{serviceWorker:{register:()=>registerHang?new Promise(()=>{}):Promise.resolve({}),ready,controller:{}},gpu:{requestAdapter:()=>gpuHang?new Promise(()=>{}):Promise.resolve({features:new Set(['texture-compression-bc'])})}},
- sessionStorage:{removeItem(){},getItem(){return null},setItem(){}},location:{reload(){}},setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,10)),clearTimeout,
- readMount:()=>storageHang?new Promise(()=>{}):Promise.resolve(record),saveMount:async()=>{},inspectRoot:()=>{inspections++;return new Promise(()=>{})},findRoot:async h=>h,texturePolicy:()=>({allowed:true,fallback:false})});
+ sessionStorage:{removeItem(){},getItem(){return null},setItem(){}},location:{reload(){}},setTimeout:(fn,ms)=>setTimeout(fn,Math.min(ms,10)),clearTimeout,crypto:{randomUUID:()=> 'new-session'},
+ loadDriveConfig:async()=>driveConfig,createDriveDirectory:async config=>({...driveRoot,config}),parseDriveFolder:()=>({folderId:'drive-folder'}),
+ readMount:()=>storageHang?new Promise(()=>{}):Promise.resolve(record),saveMount:async value=>saved.push(value),inspectRoot:()=>{inspections++;return inspectInfo?Promise.resolve(inspectInfo):new Promise(()=>{})},findRoot:async h=>h,texturePolicy:()=>({allowed:true,fallback:false})});
  let source=readFileSync(new URL('../app.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replaceAll('import.meta.url',"'https://example.com/gta/app.mjs'").replace('boot().catch(', 'globalThis.bootResult=boot().catch(');
  vm.runInContext(source,ctx);
  const completed=await Promise.race([ctx.bootResult.then(()=>true),new Promise(r=>setTimeout(()=>r(false),100))]);
- return {completed,nodes,inspections};
+ return {completed,nodes,inspections,saved};
 }
 test('service worker activation cannot leave startup pending forever',async()=>{
  const r=await run({ready:new Promise(()=>{})});assert.equal(r.completed,true);assert.match(r.nodes.get('status').textContent,/timed out/i);
@@ -21,6 +23,34 @@ test('service worker activation cannot leave startup pending forever',async()=>{
 test('saved Drive folder is not inspected automatically during startup',async()=>{
  const r=await run({record:{name:'Drive assets',handle:{queryPermission:async()=> 'granted'}}});
  assert.equal(r.completed,true);assert.equal(r.inspections,0);assert.equal(r.nodes.get('reconnect').hidden,false);assert.equal(r.nodes.get('choose').disabled,false);
+});
+
+test('shared Drive mount reconnects without a local filesystem handle',async()=>{
+ const drive={folderId:'shared-folder',apiKey:'browser-key'};
+ const r=await run({record:{kind:'drive',name:'Drive game',drive},driveRoot:{name:'Drive game',config:drive},inspectInfo:{build:'test',bcFallback:true}});
+ assert.equal(r.completed,true);
+ await r.nodes.get('reconnect').handlers.click();
+ assert.match(r.nodes.get('status').textContent,/ready/i);
+ assert.equal(r.saved.length,1);
+ assert.equal(r.saved[0].kind,'drive');
+ assert.equal(r.saved[0].drive.folderId,'shared-folder');
+ assert.equal(r.saved[0].handle,undefined);
+});
+
+test('site key connects a shared folder without asking the player for a key',async()=>{
+ const r=await run({driveConfig:{apiKey:'site-owned-key'},driveRoot:{name:'Shared game'},inspectInfo:{build:'test',bcFallback:true}});
+ assert.equal(r.nodes.get('drive-connect').disabled,false);
+ await r.nodes.get('drive-form').handlers.submit({preventDefault(){}});
+ assert.equal(r.saved.length,1);
+ assert.equal(r.saved[0].drive.apiKey,'site-owned-key');
+});
+
+test('missing site key disables only Drive links while local folder access stays available',async()=>{
+ const r=await run({driveConfig:null});
+ assert.equal(r.nodes.get('choose').disabled,false);
+ assert.equal(r.nodes.get('drive-connect').disabled,true);
+ assert.match(r.nodes.get('drive-availability').textContent,/not configured/i);
+ assert.match(r.nodes.get('status').textContent,/Ready/);
 });
 test('GPU detection timeout is reported instead of an endless preparing message',async()=>{
  const r=await run({gpuHang:true});assert.equal(r.completed,true);assert.match(r.nodes.get('status').textContent,/timed out/i);

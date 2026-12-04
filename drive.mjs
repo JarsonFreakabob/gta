@@ -1,0 +1,256 @@
+import {fileResponse} from './core.mjs?v=14';
+
+const identifier = /^[A-Za-z0-9_-]+$/;
+const folderMime = 'application/vnd.google-apps.folder';
+const chunkSize = 4 * 1024 * 1024;
+const memoryLimit = 64 * 1024 * 1024;
+const jsonLimit = 8 * 1024 * 1024;
+const timeoutMs = 30000;
+const fileReaders = new WeakMap();
+const metadataFields = 'id,name,mimeType,size,resourceKey,capabilities(canDownload)';
+
+function failure(message, status = 502) {
+  return Object.assign(new Error(message), {status});
+}
+function safeName(name) {
+  if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[\\/\u0000-\u001f\u007f]/.test(name)) {
+    throw failure('Google Drive contains an unsafe file or folder name. Rename it before connecting.');
+  }
+  return name;
+}
+function checkMetadata(item, expectedId) {
+  if (!item || typeof item.id !== 'string' || !identifier.test(item.id) || (expectedId && item.id !== expectedId) || typeof item.mimeType !== 'string' || !item.mimeType) {
+    throw failure('Google Drive returned incomplete file metadata. Reconnect the shared folder.');
+  }
+  safeName(item.name);
+  if (item.resourceKey !== undefined && (typeof item.resourceKey !== 'string' || !identifier.test(item.resourceKey))) throw failure('Google Drive returned an invalid resource key.');
+  return item;
+}
+function checkBlob(item) {
+  if (item.mimeType.startsWith('application/vnd.google-apps.')) {
+    throw failure(item.mimeType.endsWith('.shortcut') ? 'Google Drive shortcuts are unsupported. Select the actual game folder.' : 'Google Workspace documents are unsupported game assets. Upload the original binary files.');
+  }
+  if (item.capabilities?.canDownload === false) throw failure('Google Drive file downloads are disabled. Enable downloads for the shared game files.', 403);
+  const size = typeof item.size === 'string' && /^\d+$/.test(item.size) ? Number(item.size) : item.size;
+  if (!Number.isSafeInteger(size) || size < 0) throw failure('Google Drive returned a missing or unsafe file size. Upload the original game file again.');
+  return size;
+}
+async function cancelBody(response) {
+  try { await response.body?.cancel(); } catch { /* Preserve the useful validation error. */ }
+}
+async function readBody(response, limit, exact = false) {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    if (exact && limit) throw failure('Google Drive returned a short range body. Retry the file.');
+    return new Uint8Array();
+  }
+  const parts = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > limit) throw failure('Google Drive returned more bytes than the requested range or metadata limit.');
+      parts.push(value);
+    }
+    if (exact && length !== limit) throw failure('Google Drive returned a short range body. Retry the file.');
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const part of parts) { bytes.set(part,offset); offset += part.byteLength; }
+    return bytes;
+  } catch (error) {
+    try { await reader.cancel(); } catch { /* Preserve the original failure. */ }
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+function apiError(status) {
+  const advice = status === 403 ? 'Allow anyone with the link to view and download the folder; check the API key restrictions and Drive API quota.' :
+    status === 404 ? 'Check the folder link, resource key and public sharing settings.' :
+    status === 429 ? 'Drive quota is exhausted. Wait before retrying, or use the Files picker with an offline copy.' :
+    status >= 500 ? 'Google Drive is temporarily unavailable. Retry later or use an offline copy.' :
+    'Check that the browser API key is valid and the Google Drive API is enabled.';
+  return failure(`Google Drive request failed (${status}). ${advice}`, status);
+}
+function resourceHeader(keys, item) {
+  const values = new Map(keys);
+  if (item?.resourceKey) values.set(item.id,item.resourceKey);
+  return [...values].map(([id,key]) => `${id}/${key}`).join(',');
+}
+function apiClient(config, fetchImpl) {
+  return async function request(path, params, keys, consume, range) {
+    const url = new URL('https://www.googleapis.com/drive/v3/' + path);
+    for (const [key,value] of Object.entries({...params,key:config.apiKey})) url.searchParams.set(key,String(value));
+    const headers = new Headers();
+    if (keys) headers.set('X-Goog-Drive-Resource-Keys',keys);
+    if (range) headers.set('Range',range);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(),timeoutMs);
+    try {
+      const response = await fetchImpl(url.href,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',headers,signal:controller.signal});
+      if (!response.ok) { await cancelBody(response); throw apiError(response.status); }
+      return await consume(response);
+    } catch (error) {
+      if (controller.signal.aborted) throw failure('Google Drive timed out. Check the connection or use the Files picker with an offline copy.',504);
+      if (Number.isInteger(error?.status)) throw error;
+      throw failure('Cannot reach Google Drive. Check your connection, API key restrictions and public folder access.');
+    } finally { clearTimeout(timeout); }
+  };
+}
+async function readJSON(response) {
+  const bytes = await readBody(response,jsonLimit);
+  try { return JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { throw failure('Google Drive returned invalid metadata. Retry connecting the folder.'); }
+}
+
+export function parseDriveFolder(input) {
+  if (typeof input !== 'string') throw new Error('Enter a Google Drive folder link or folder ID.');
+  const value = input.trim();
+  if (identifier.test(value)) return {folderId:value};
+  let url;
+  try { url = new URL(value); } catch { throw new Error('Enter a valid Google Drive folder link.'); }
+  const match = /^\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname);
+  if (url.protocol !== 'https:' || url.hostname !== 'drive.google.com' || url.port || url.username || url.password || !match) {
+    throw new Error('Use an HTTPS Google Drive folder link from drive.google.com.');
+  }
+  const resourceKey = url.searchParams.get('resourcekey');
+  if (resourceKey !== null && !identifier.test(resourceKey)) throw new Error('Invalid Google Drive folder resource key.');
+  return {folderId:match[1], ...(resourceKey ? {resourceKey} : {})};
+}
+
+export async function createDriveDirectory(config, {fetchImpl = fetch} = {}) {
+  if (!config || typeof config.folderId !== 'string' || !identifier.test(config.folderId) ||
+      typeof config.apiKey !== 'string' || !config.apiKey.trim() || /[\u0000-\u001f\u007f]/.test(config.apiKey) ||
+      (config.resourceKey !== undefined && (typeof config.resourceKey !== 'string' || !identifier.test(config.resourceKey)))) {
+    throw new Error('Enter a valid Google Drive folder link and browser API key.');
+  }
+  const saved = {folderId:config.folderId,apiKey:config.apiKey.trim(),...(config.resourceKey ? {resourceKey:config.resourceKey} : {})};
+  const request = apiClient(saved,fetchImpl);
+  const initialKeys = saved.resourceKey ? new Map([[saved.folderId,saved.resourceKey]]) : new Map();
+  const metadata = checkMetadata(await request('files/'+saved.folderId,{fields:metadataFields,supportsAllDrives:true},resourceHeader(initialKeys),readJSON),saved.folderId);
+  if (metadata.mimeType !== folderMime) throw failure('The Google Drive link must select the actual game folder, not a file or shortcut.',400);
+  if (!metadata.resourceKey && saved.resourceKey) metadata.resourceKey = saved.resourceKey;
+
+  function directory(item, ancestorKeys) {
+    const keys = new Map(ancestorKeys);
+    if (item.resourceKey) keys.set(item.id,item.resourceKey);
+    const directoryConfig = {folderId:item.id,apiKey:saved.apiKey,...(item.resourceKey ? {resourceKey:item.resourceKey} : {})};
+    let listing;
+    async function children() {
+      if (!listing) listing = (async () => {
+        const entries = new Map(), tokens = new Set();
+        let pageToken;
+        do {
+          const page = await request('files',{q:`'${item.id}' in parents and trashed = false`,fields:`nextPageToken,incompleteSearch,files(${metadataFields})`,pageSize:1000,supportsAllDrives:true,includeItemsFromAllDrives:true,...(pageToken ? {pageToken} : {})},resourceHeader(keys),readJSON);
+          if (!page || !Array.isArray(page.files) || page.incompleteSearch === true) throw failure('Google Drive returned an incomplete folder listing. Retry connecting the folder.');
+          for (const raw of page.files) {
+            const child = checkMetadata(raw);
+            if (entries.has(child.name)) throw failure('Google Drive contains duplicate or ambiguous child names. Keep one file or folder per name.');
+            entries.set(child.name,child);
+          }
+          if (page.nextPageToken !== undefined && (typeof page.nextPageToken !== 'string' || !page.nextPageToken)) throw failure('Google Drive returned an incomplete pagination token.');
+          pageToken = page.nextPageToken;
+          if (pageToken && tokens.has(pageToken)) throw failure('Google Drive repeated a page token; the folder listing is incomplete.');
+          if (pageToken) tokens.add(pageToken);
+        } while (pageToken);
+        return entries;
+      })();
+      return listing;
+    }
+    async function childNamed(name) {
+      safeName(name);
+      const child = (await children()).get(name);
+      if (!child) throw new DOMException('Google Drive file or folder was not found.','NotFoundError');
+      return child;
+    }
+    return {
+      kind:'drive',name:item.name,config:directoryConfig,
+      async *keys() { yield* (await children()).keys(); },
+      async getDirectoryHandle(name) {
+        const child = await childNamed(name);
+        if (child.mimeType !== folderMime) {
+          if (child.mimeType.startsWith('application/vnd.google-apps.')) checkBlob(child);
+          throw new DOMException('Google Drive entry is not a directory.','TypeMismatchError');
+        }
+        return directory(child,keys);
+      },
+      async getFileHandle(name) {
+        const child = await childNamed(name);
+        if (child.mimeType === folderMime) throw new DOMException('Google Drive entry is not a file.','TypeMismatchError');
+        const size = checkBlob(child);
+        return {kind:'file',name:child.name,async getFile() { return remoteFile(child,size,request,resourceHeader(keys,child)); }};
+      },
+    };
+  }
+  return directory(metadata,initialKeys);
+}
+
+function relativeOffset(value, size, fallback) {
+  if (value === undefined) return fallback;
+  const number = Number(value);
+  const integer = Number.isNaN(number) ? 0 : Math.trunc(number);
+  return integer < 0 ? Math.max(size+integer,0) : Math.min(integer,size);
+}
+function remoteFile(item, size, request, keys) {
+  async function readRange(start, end) {
+    if (end <= start) return new Uint8Array();
+    return request('files/'+item.id,{alt:'media',supportsAllDrives:true},keys,async response => {
+      if (response.status !== 206) { await cancelBody(response); throw failure('Google Drive ignored the requested byte range. Use the Files picker with an offline copy.'); }
+      const contentRange = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range') || '');
+      if (!contentRange || Number(contentRange[1]) !== start || Number(contentRange[2]) !== end-1 || Number(contentRange[3]) !== size) {
+        await cancelBody(response); throw failure('Google Drive returned a mismatched Content-Range. The file may have changed; reconnect the folder.');
+      }
+      const contentLength = response.headers.get('Content-Length');
+      if (contentLength !== null && (!/^\d+$/.test(contentLength) || Number(contentLength) !== end-start)) {
+        await cancelBody(response); throw failure('Google Drive returned an incorrect range length. Retry the file.');
+      }
+      return readBody(response,end-start,true);
+    },`bytes=${start}-${end-1}`);
+  }
+  async function readSlice(start,end) {
+    if (end-start > memoryLimit) throw failure('Google Drive text and in-memory reads are limited to 64 MiB. Stream this asset instead.',413);
+    const bytes = new Uint8Array(end-start);
+    for (let offset=start; offset<end; offset+=chunkSize) bytes.set(await readRange(offset,Math.min(offset+chunkSize,end)),offset-start);
+    return bytes.buffer;
+  }
+  function slice(start=0,end=size) {
+    const a = relativeOffset(start,size,0), b = Math.max(a,relativeOffset(end,size,size));
+    return {
+      size:b-a,
+      arrayBuffer:() => readSlice(a,b),
+      async text() { return new TextDecoder().decode(await readSlice(a,b)); },
+      async blob() { return new Blob([await readSlice(a,b)]); },
+    };
+  }
+  const file = {kind:'drive',name:item.name,size,type:item.mimeType,slice,async text() { return slice().text(); }};
+  fileReaders.set(file,readRange);
+  return file;
+}
+
+export async function driveAssetResponse(file, request, type = 'application/octet-stream') {
+  const readRange = fileReaders.get(file);
+  if (!readRange) throw new TypeError('Expected a Google Drive file.');
+  const metadata = fileResponse({size:file.size},{method:'HEAD',headers:request.headers},type);
+  if (request.method === 'HEAD' || metadata.status === 416 || file.size === 0) return metadata;
+  const range = metadata.headers.get('Content-Range');
+  const match = range && /^bytes (\d+)-(\d+)\//.exec(range);
+  const start = match ? Number(match[1]) : 0, end = match ? Number(match[2])+1 : file.size;
+  let offset = start;
+  // Validate the first API response before returning HTTP headers to the engine.
+  let first = await readRange(offset,Math.min(offset+chunkSize,end));
+  const body = new ReadableStream({
+    async pull(controller) {
+      try {
+        const bytes = first || await readRange(offset,Math.min(offset+chunkSize,end));
+        first = null;
+        offset += bytes.byteLength;
+        controller.enqueue(bytes);
+        if (offset >= end) controller.close();
+      } catch (error) { controller.error(error); }
+    },
+    cancel() { first = null; },
+  },{highWaterMark:0});
+  return new Response(body,{status:metadata.status,headers:metadata.headers});
+}

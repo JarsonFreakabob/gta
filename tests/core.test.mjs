@@ -72,3 +72,16 @@ test('batch rejects invalid types, traversal and oversized output', async () => 
   }
   await assert.rejects(() => batchResponse([['x',0,70*1024*1024]], async () => new Blob([new Uint8Array(70*1024*1024)])));
 });
+
+test('batch reads lazy Drive slices in order and validates the size before downloading',async()=>{
+ let reads=0;
+ const file={size:10,slice(start,end){const piece=new Blob(['0123456789']).slice(start,end);return {size:piece.size,blob:async()=>{reads++;return piece}}}};
+ const response=await batchResponse([['one',1,3],['one',8,99]],async()=>file);
+ assert.equal(await response.text(),'12389');
+ assert.equal(response.headers.get('X-Run-Lengths'),'3,2');
+ assert.equal(reads,2);
+ reads=0;
+ const large={size:70*1024*1024,slice(){return {size:70*1024*1024,blob:async()=>{reads++;return new Blob()}}}};
+ await assert.rejects(()=>batchResponse([['large',0,large.size-1]],async()=>large),/64 MiB/);
+ assert.equal(reads,0);
+});

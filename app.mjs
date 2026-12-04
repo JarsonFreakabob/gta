@@ -1,10 +1,10 @@
-import {prepareMultiplayer} from './multiplayer.mjs?v=17';
-import {launchSettings} from './performance.mjs?v=17';
-import {readMount, saveMount} from './storage.mjs?v=17';
-import {findRoot, inspectRoot} from './folder.mjs?v=17';
-import {texturePolicy} from './textures.mjs?v=17';
-import {parseDriveFolder, createDriveDirectory} from './drive.mjs?v=17';
-import {loadDriveConfig} from './drive-config.mjs?v=17';
+import {prepareMultiplayer} from './multiplayer.mjs?v=18';
+import {launchSettings} from './performance.mjs?v=18';
+import {readMount, saveMount} from './storage.mjs?v=18';
+import {findRoot, inspectRoot} from './folder.mjs?v=18';
+import {texturePolicy} from './textures.mjs?v=18';
+import {parseDriveFolder, createDriveDirectory} from './drive.mjs?v=18';
+import {loadDriveConfig} from './drive-config.mjs?v=18';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
 let current, capabilitiesOK = false, busy = true, nativeBC = false, siteDriveKey = '';
@@ -98,7 +98,7 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator)) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Service workers are required.', true); return;
   }
-  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=17', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=18', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
   await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {

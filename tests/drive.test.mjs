@@ -171,8 +171,64 @@ test('large Drive content streams bounded requests and refuses unbounded text an
   assert.equal((await reader.read()).value.length,4*1024*1024);
   assert.equal((await reader.read()).value.length,4*1024*1024);
   await reader.cancel();
-  assert.ok(source.requests.length<=2,'cancelling stops further upstream chunks');
+  assert.ok(source.requests.length<=3,'cancelling stops further chunks beyond the bounded lookahead');
 });
+
+test('large Drive reads overlap two chunks, preserve order and stop scheduling after cancellation',async()=>{
+ const chunk=4*1024*1024;
+ for(const streaming of [false,true]){
+  let active=0,peak=0,calls=0;
+  const source=fixture({'large.bin':'x'},{async respond(url,init){
+   if(url.searchParams.get('alt')!=='media')return;
+   const [start,end]=new Headers(init.headers).get('Range').slice(6).split('-').map(Number);
+   calls++;active++;peak=Math.max(peak,active);
+   await new Promise(resolve=>setTimeout(resolve,start% (2*chunk)===0?30:5));
+   active--;
+   return new Response(new Uint8Array(end-start+1).fill(start/chunk+1),{status:206,headers:{'Content-Range':`bytes ${start}-${end}/${5*chunk}`}});
+  }});
+  [...source.nodes.values()].find(node=>node.name==='large.bin').size=String(5*chunk);
+  const file=await fileAt(await mount(source),'large.bin');
+  if(streaming){
+   const response=await drive.driveAssetResponse(file,new Request('https://test/large'));
+   assert.equal(calls,1,'only first chunk fetched before the body is consumed');
+   const reader=response.body.getReader();
+   assert.equal((await reader.read()).value[0],1);
+   assert.equal((await reader.read()).value[0],2);
+   await reader.cancel();
+   await new Promise(resolve=>setTimeout(resolve,50));
+   assert.equal(calls,3,'cancellation does not schedule the rest of the file');
+  }else{
+   const bytes=new Uint8Array(await file.slice(0,3*chunk+7).arrayBuffer());
+   assert.equal(bytes.length,3*chunk+7);
+   for(let i=0;i<bytes.length;i++)assert.equal(bytes[i],Math.floor(i/chunk)+1);
+  }
+  assert.equal(peak,2,'two chunks overlap, with no unbounded fan-out');
+ }
+});
+test('Drive lookahead handles early rejection and cancellation during an outstanding read',async()=>{
+ const chunk=4*1024*1024;
+ for(const cancel of [false,true]){
+  let calls=0;
+  const source=fixture({'large.bin':'x'},{async respond(url,init){
+   if(url.searchParams.get('alt')!=='media')return;
+   const [start,end]=new Headers(init.headers).get('Range').slice(6).split('-').map(Number);calls++;
+   if(start)await new Promise(resolve=>setTimeout(resolve,start===chunk?30:5));
+   if(start && !cancel)return new Response('',{status:503});
+   return new Response(new Uint8Array(end-start+1),{status:206,headers:{'Content-Range':`bytes ${start}-${end}/${5*chunk}`}});
+  }});
+  [...source.nodes.values()].find(node=>node.name==='large.bin').size=String(5*chunk);
+  const response=await drive.driveAssetResponse(await fileAt(await mount(source),'large.bin'),new Request('https://test/large'));
+  const reader=response.body.getReader();await reader.read();
+  const next=reader.read();
+  if(cancel){
+   await new Promise(resolve=>setTimeout(resolve,10));
+   await reader.cancel();assert.equal((await next).done,true);
+  }else await assert.rejects(next,/Drive/);
+  await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(calls,3,'no additional work after cancellation or failure');
+ }
+});
+
 test('Drive rejects ignored, mismatched, short and oversized upstream range bodies before responding', async () => {
   for (const kind of ['ignored','mismatch','short','oversized']) {
     const source = fixture({'file.bin':'0123456789'},{respond:(url)=> {

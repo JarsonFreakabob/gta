@@ -1,5 +1,5 @@
-import {fileResponse} from './core.mjs?v=17';
-import {createRangeReader} from './range-reader.mjs?v=17';
+import {fileResponse} from './core.mjs?v=18';
+import {createRangeReader} from './range-reader.mjs?v=18';
 
 const identifier = /^[A-Za-z0-9_-]+$/;
 const folderMime = 'application/vnd.google-apps.folder';
@@ -200,6 +200,28 @@ function relativeOffset(value, size, fallback) {
   const integer = Number.isNaN(number) ? 0 : Math.trunc(number);
   return integer < 0 ? Math.max(size+integer,0) : Math.min(integer,size);
 }
+// Keep at most two requested chunks buffered/in flight. Settled outcomes prevent
+// an unconsumed lookahead failure from becoming an unhandled rejection.
+function chunkQueue(readRange,start,end) {
+  let offset=start,stopped=false;
+  const pending=[];
+  function stop() { stopped=true;pending.length=0; }
+  return {
+    stop,
+    async next() {
+      if(stopped)return null;
+      while(pending.length<2 && offset<end) {
+        const a=offset,b=Math.min(a+chunkSize,end);offset=b;
+        pending.push(readRange(a,b).then(bytes=>({bytes}),error=>({error})));
+      }
+      if(!pending.length)return null;
+      const result=await pending.shift();
+      if(stopped)return null;
+      if(result.error){stop();throw result.error;}
+      return result.bytes;
+    },
+  };
+}
 function remoteFile(item, size, request, keys, readRanges) {
   const readRange=(start,end)=>readRanges(readDirect,start,end);
   async function readDirect(start, end) {
@@ -224,7 +246,10 @@ function remoteFile(item, size, request, keys, readRanges) {
   async function readSlice(start,end) {
     if (end-start > memoryLimit) throw failure('Google Drive text and in-memory reads are limited to 64 MiB. Stream this asset instead.',413);
     const bytes = new Uint8Array(end-start);
-    for (let offset=start; offset<end; offset+=chunkSize) bytes.set(await readRange(offset,Math.min(offset+chunkSize,end)),offset-start);
+    const chunks=chunkQueue(readRange,start,end);
+    for (let offset=0; offset<bytes.length;) {
+      const part=await chunks.next();bytes.set(part,offset);offset+=part.byteLength;
+    }
     return bytes.buffer;
   }
   function slice(start=0,end=size) {
@@ -252,17 +277,20 @@ export async function driveAssetResponse(file, request, type = 'application/octe
   let offset = start;
   // Validate the first API response before returning HTTP headers to the engine.
   let first = await readRange(offset,Math.min(offset+chunkSize,end));
+  const chunks=chunkQueue(readRange,start+first.byteLength,end);
+  let cancelled=false;
   const body = new ReadableStream({
     async pull(controller) {
       try {
-        const bytes = first || await readRange(offset,Math.min(offset+chunkSize,end));
+        const bytes = first || await chunks.next();
+        if(cancelled)return;
         first = null;
         offset += bytes.byteLength;
         controller.enqueue(bytes);
         if (offset >= end) controller.close();
-      } catch (error) { controller.error(error); }
+      } catch (error) { chunks.stop();if(!cancelled)controller.error(error); }
     },
-    cancel() { first = null; },
+    cancel() { cancelled=true;first=null;chunks.stop(); },
   },{highWaterMark:0});
   return new Response(body,{status:metadata.status,headers:metadata.headers});
 }

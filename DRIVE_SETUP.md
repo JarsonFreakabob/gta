@@ -31,6 +31,8 @@ V17 reuses up to 16 MiB of downloaded ranges in memory (at most 128 entries), sh
 
 The cache is temporary and does not use device storage. Reconnect after changing uploaded files; each connection uses a new cache, and service-worker restarts discard it. A cold load still downloads the required assets. These changes reduce repeated requests and serial waiting; no full-game loading-time benchmark is claimed, and Google network blocks still apply.
 
+V18 also overlaps two chunks per large read, each at most 4 MiB, while retaining the four-request limit per mount. Streams validate the first chunk before exposing response headers; lookahead starts on subsequent body demand. Cancellation stops scheduling new chunks, but already-started requests may finish and populate the bounded cache. This avoids serial request waits when Drive can serve overlapping requests. It does not override Google throttling or network blocks, and an actual Drive throughput improvement has not been measured.
+
 - **Browser could not read Google Drive's response:** a live test received Google's HTTP 403 automated-query block without CORS headers. The browser cannot read that page, so this can look like a connection failure. Wait before retrying; if using a VPN, check Google access without it. The same symptom can also come from a network or browser filter. A new API key does not fix a network-level Google block. Offline Files access avoids streaming requests during play.
 
 - **403 / permission denied:** confirm sharing and downloads are allowed. The site owner should check API restrictions or quota. Google can also apply download limits.

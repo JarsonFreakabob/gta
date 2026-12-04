@@ -1,10 +1,10 @@
-# Grand V: folder and Google Drive player for GitHub Pages — v17
+# Grand V: folder and Google Drive player for GitHub Pages — v18
 
 This static website lets you choose this project's **extracted browser-game folder** or connect a shared Google Drive folder and play with files read as needed. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
 
 ## Google Drive (v15)
 
-V17 reduces repeated downloads with a temporary 16 MiB range cache, shares concurrent duplicate reads, combines nearby ranges, and downloads batch pieces up to four at a time. The browser transport fixture used 23 media requests versus 33 previously. This is not a measured full-game loading-time improvement; Google download/network blocks remain outside the site's control. Reconnect after changing uploaded files.
+V18 overlaps up to two 4 MiB chunks for large Drive reads, preserving byte order and stopping new chunks on cancellation. Streaming validates the first chunk before returning headers, then starts lookahead when the body is consumed. This extends V17's temporary 16 MiB range cache, duplicate sharing, nearby-range merging and four-request mount limit. Real Drive throughput could not be measured because live requests failed (including HTTP 403 without CORS headers); no full-game speedup is claimed. Reconnect after changing uploaded files.
 
 Use **Choose game folder** for Chromebook Files / Drive for desktop after making files available offline, including private folders. Or expand **Load from a Google Drive link** and paste an already shared folder link. Players do not need an API key or sign-in: deployment supplies one site-owned browser key, restricted to this Pages origin and the Drive API. The transport validates the engine and reads archive ranges without a proxy or full-installation cache.
 

@@ -1,4 +1,4 @@
-import {installFailureNotice} from './failure-ui.mjs?v=17';
+import {installFailureNotice} from './failure-ui.mjs?v=18';
 // Compatibility changes to the inspected GrandV browser build; local assets stay read-only.
 export function patchRuntime(source,path) {
  if(path==='b/8b0b5899ed/io_worker.js'&&!source.includes('local-reader-memory-refresh-v1')) {

@@ -23,8 +23,10 @@ export async function completeDriveSignIn({hash=location.hash,storage=sessionSto
  let pending;try{pending=JSON.parse(raw)}catch{}
  const code=params.get('drive-code');
  if(!pending||!bearer.test(pending.verifier)||!bearer.test(code)||!Number.isFinite(pending.createdAt)||pending.createdAt>Date.now()||Date.now()-pending.createdAt>15*60*1000)throw new Error('Start Google sign-in again from this browser’s game launcher.');
- const response=await fetchImpl(oauthOrigin+'/session/exchange',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
-  headers:{'Content-Type':'application/json'},body:JSON.stringify({code,verifier:pending.verifier}),signal:AbortSignal.timeout(20000)});
+ let response;
+ try { response=await fetchImpl(oauthOrigin+'/session/exchange',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({code,verifier:pending.verifier}),signal:AbortSignal.timeout(20000)}); }
+ catch { throw new Error('Could not reach the 1660 Google sign-in server. If this device uses Tailscale, check this site’s Local network access permission in your browser, then connect again. Also check that the server is online.'); }
  if(!response.ok)throw new Error('The Google sign-in connection expired or could not be exchanged. Connect Google Drive again.');
  const data=await response.json();
  if(!bearer.test(data.sessionToken)||!Number.isFinite(data.expiresAt)||data.expiresAt<=Date.now()||data.folderId!==pending.folderId)throw new Error('The server returned an invalid Google Drive connection. Please reconnect.');

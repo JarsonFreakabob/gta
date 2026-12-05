@@ -30,3 +30,11 @@ test('disconnect sends only the folder connection bearer to the fixed server',as
   return new Response(null,{status:204});
  }});
 });
+test('exchange network failures explain the server and local-network permission without exposing details',async()=>{
+ for(const cause of [new TypeError('secret network details'),new DOMException('signal timed out','TimeoutError')]){
+  const storage=memory();await beginDriveSignIn({folderId:'folder123'},{storage,cryptoImpl:webcrypto,navigate(){}});
+  await assert.rejects(()=>completeDriveSignIn({hash:'#drive-code='+'c'.repeat(43),storage,clearHash(){},fetchImpl:async()=>{throw cause}}),error=>{
+   assert.match(error.message,/1660/);assert.match(error.message,/Local network access/);assert.doesNotMatch(error.message,/secret network details|signal timed out/);return true;
+  });
+ }
+});

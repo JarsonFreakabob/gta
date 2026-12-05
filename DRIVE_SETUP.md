@@ -27,6 +27,7 @@ The transport keeps a temporary 16 MiB range cache, combines nearby batch reads,
 - **Google access blocked:** the account may need adding as a test user, or its administrator may restrict the app.
 - **403 / 404:** check account access, download permission, folder link and resource key.
 - **Server unavailable:** the 1660 machine, OAuth service and Tailscale Funnel must be online.
+- **Local network access / sign-in exchange timeout:** on a device using Tailscale, the server can resolve to a private address. Chrome may require this site's Local network access permission. Check the site's permissions, then reconnect. Public clients outside the tailnet use the public Funnel endpoint.
 - **429:** wait before reconnecting; Google quotas and server concurrency limits still apply.
 - **Incorrect or incomplete range:** finish uploads and reconnect. Invalid bytes are rejected instead of downloading an entire archive as a fallback.
 

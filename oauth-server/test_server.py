@@ -68,6 +68,7 @@ class ConnectionTest(AioHTTPTestCase):
             'outside':{'id':'outside','name':'Other','mimeType':c.FOLDER,'parents':[]}}
         self.google_status=206;self.google_range='bytes 0-3/8';self.google_bytes=b'abcd'
         self.page_token=None;self.upstream_calls=[];self.delay=0
+        self.omit_parents=False
         self.active=0;self.peak=0
         async def google(request):
             self.upstream_calls.append((request.path,dict(request.query),dict(request.headers)))
@@ -77,13 +78,18 @@ class ConnectionTest(AioHTTPTestCase):
                 if self.delay:await asyncio.sleep(self.delay)
                 if request.path.endswith('/files'):
                     parent=request.query['q'].split("'")[1]
-                    result={'files':[v for v in self.nodes.values() if parent in v['parents']]}
+                    values=[dict(v) for v in self.nodes.values() if parent in v['parents']]
+                    if self.omit_parents:
+                        for value in values:value.pop('parents',None)
+                    result={'files':values}
                     if self.page_token:result['nextPageToken']=self.page_token
                     return web.json_response(result)
                 ident=request.path.rsplit('/',1)[1]
                 if request.query.get('alt')=='media':
                     return web.Response(status=self.google_status,body=self.google_bytes,headers={'Content-Range':self.google_range})
-                return web.json_response(self.nodes[ident])
+                value=dict(self.nodes[ident])
+                if self.omit_parents:value.pop('parents',None)
+                return web.json_response(value)
             finally:self.active-=1
         app=web.Application();app.router.add_get('/drive/v3/{tail:.*}',google)
         self.google=TestServer(app);await self.google.start_server()
@@ -194,6 +200,18 @@ class ConnectionTest(AioHTTPTestCase):
 
     async def test_moving_ancestor_outside_root_denies_media(self):
         await self.discover();self.nodes['nested']['parents']=['outside']
+        response=await self.client.get('/drive/v3/files/asset?alt=media',headers={**self.headers,'Range':'bytes=0-3'})
+        self.assertEqual(response.status,403)
+        self.assertFalse(any(call[1].get('alt')=='media' for call in self.upstream_calls))
+
+    async def test_missing_parent_metadata_uses_fresh_folder_membership(self):
+        self.omit_parents=True
+        await self.discover()
+        response=await self.client.get('/drive/v3/files/asset?alt=media',headers={**self.headers,'Range':'bytes=0-3'})
+        self.assertEqual(response.status,206)
+        self.assertEqual(await response.read(),b'abcd')
+        self.nodes['nested']['parents']=['outside']
+        self.upstream_calls.clear()
         response=await self.client.get('/drive/v3/files/asset?alt=media',headers={**self.headers,'Range':'bytes=0-3'})
         self.assertEqual(response.status,403)
         self.assertFalse(any(call[1].get('alt')=='media' for call in self.upstream_calls))

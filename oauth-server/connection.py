@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import html
 import json
+import logging
 import re
 import secrets
 import time
@@ -34,6 +35,8 @@ STATE = web.AppKey('connections', dict)
 
 
 def fail(status, message):
+    # Only fixed application messages; never log request URLs, tokens or Google bodies.
+    logging.getLogger('gta.drive').warning('Drive request rejected: status=%s reason=%s',status,message)
     if status==413:
         raise web.HTTPRequestEntityTooLarge(max_size=MAX_NODES,actual_size=MAX_NODES+1,text=message)
     raise {
@@ -163,11 +166,35 @@ async def metadata(app,current,ident):
         {'fields':FIELDS,'supportsAllDrives':'true'},resource_headers(current,ident)),ident)
     # A discovered object cannot be used after it moves out of its authorized parent.
     parent=current['parents'].get(ident)
-    if parent and parent not in node.get('parents',[]):fail(403,'Item moved outside its authorized parent.')
+    if parent:
+        if 'parents' in node:
+            if parent not in node['parents']:fail(403,'Item moved outside its authorized parent.')
+        else:
+            # Drive can omit parents even for accessible shared items. Prove current
+            # membership using a parent-scoped search; cached discovery alone is insufficient.
+            await verify_membership(app,current,parent,node)
     if not node.get('resourceKey') and current['nodes'][ident].get('resourceKey'):
         node['resourceKey']=current['nodes'][ident]['resourceKey']
     current['nodes'][ident]=node
     return node
+
+
+async def verify_membership(app,current,parent,node):
+    name=node['name'].replace('\\','\\\\').replace("'","\\'")
+    params={'q':f"'{parent}' in parents and trashed = false and name = '{name}'",
+        'fields':'nextPageToken,incompleteSearch,files(id)','pageSize':'1000',
+        'supportsAllDrives':'true','includeItemsFromAllDrives':'true'}
+    seen=set()
+    for _ in range(20):
+        data=await upstream(app,current,'files',params,resource_headers(current,parent))
+        if not isinstance(data,dict) or not isinstance(data.get('files'),list) or len(data['files'])>1000 or data.get('incompleteSearch'):
+            fail(502,'Drive returned an incomplete membership check.')
+        if any(isinstance(item,dict) and item.get('id')==node['id'] for item in data['files']):return
+        token=data.get('nextPageToken')
+        if not token:fail(403,'Item moved outside its authorized parent.')
+        if not isinstance(token,str) or len(token)>4096 or token in seen:fail(502,'Invalid Drive membership page token.')
+        seen.add(token);params['pageToken']=token
+    fail(502,'Drive membership check exceeded its page limit.')
 
 
 async def validate_path(app,current,ident):
@@ -313,7 +340,8 @@ async def list_files(request):
             # Unsupported entries are omitted, never authorized as descendants.
             if isinstance(value,dict) and str(value.get('mimeType','')).startswith('application/vnd.google-apps.') and value.get('mimeType')!=FOLDER:continue
             child=checked_node(value)
-            if parent not in child.get('parents',[]):fail(502,'Drive returned an unrelated item.')
+            # The fixed parent query proves membership when Drive omits this field.
+            if 'parents' in child and parent not in child['parents']:fail(502,'Drive returned an unrelated item.')
             if child['id']==current['folderId']:fail(502,'Drive returned a cyclic folder.')
             if len(current['nodes'])>=MAX_NODES and child['id'] not in current['nodes']:fail(413,'Connected folder contains too many entries.')
             current['nodes'][child['id']]=child;current['parents'][child['id']]=parent

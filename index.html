@@ -7,11 +7,11 @@
   <meta name="description" content="Play the project's browser build using your game folder or a shared Google Drive folder.">
   <title>Grand V — Folder &amp; Google Drive Player</title>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs?v=18"></script>
+  <script type="module" src="./app.mjs?v=19"></script>
 </head>
 <body>
 <main>
-  <header><span class="brand">GRAND <b>V</b></span><span class="badge">FOLDER + GOOGLE DRIVE - V18</span></header>
+  <header><span class="brand">GRAND <b>V</b></span><span class="badge">FOLDER + GOOGLE DRIVE - V19</span></header>
   <section class="hero">
     <p class="eyebrow">YOUR FILES. IN YOUR BROWSER.</p>
     <h1>Choose your folder.<br><span>Start your game.</span></h1>
@@ -25,20 +25,21 @@
       <p class="muted">Chromebook: select your folder in the Files app. For files stored in Google Drive, mark the folder <strong>Available offline</strong> and wait for downloads to finish before selecting it. To stream directly, use a shared folder link below.</p>
       <details id="drive-source">
         <summary>Load from a Google Drive link</summary>
-        <p>Use a shared folder containing the extracted game files, with the original folders and filenames intact. ZIP files and private links are not supported by this option.</p>
+        <p>Use a folder containing the extracted game files, with the original folders and filenames intact. Sign in with a Google account that can download it. ZIP files must be extracted first.</p>
         <form id="drive-form">
           <label for="drive-link">Google Drive folder link</label>
           <input id="drive-link" type="text" inputmode="url" required placeholder="https://drive.google.com/drive/folders/…" autocomplete="off" spellcheck="false">
           <p id="drive-availability" class="muted" aria-live="polite">Preparing Google Drive access…</p>
-          <div class="actions"><button id="drive-connect" type="submit" disabled>Connect Google Drive</button></div>
+          <div class="actions"><button id="drive-connect" type="submit" disabled>Sign in with Google &amp; connect</button></div>
         </form>
         <details id="drive-setup"><summary>Folder sharing &amp; troubleshooting</summary>
           <ol>
-            <li>Use a folder already shared as <strong>Anyone with the link · Viewer</strong>, with downloads allowed. For private folders, use the Files app option above.</li>
-            <li>Paste the full folder link, including any <code>resourcekey</code>, connect, then press Play. This site provides Google Drive access automatically.</li>
+            <li>Use an account that has access to the folder, with downloads allowed. Google authorization currently runs in testing mode; accounts must be added as test users by the site owner.</li>
+            <li>Paste the full folder link, including any <code>resourcekey</code>, sign in, then press Play. Google requests read/download access to your Drive; the game connection is limited to the folder you select.</li>
             <li>Wait for every release part to finish uploading. Preserve the extracted folders and original filenames.</li>
           </ol>
-          <p>The folder connection is saved in this browser. Disconnect removes it. Game files stay on Drive; requested parts are streamed without storing the full installation here. Google download limits and your connection speed can interrupt playback.</p>
+          <p>The folder connection is saved in this browser for up to one hour. Reconnect when it expires or the server restarts. Disconnect removes the game connection. Game files stay on Drive and requested parts pass through the 1660 server. Google tokens stay on that server. Google download limits and connection speed can interrupt playback.</p>
+          <p><a href="https://1660-super-pc.taila0c968.ts.net/" target="_blank" rel="noopener noreferrer">Manage Google connection ↗</a></p>
           <p><a href="https://github.com/JarsonFreakabob/gta/blob/main/DRIVE_SETUP.md" target="_blank" rel="noopener noreferrer">Full setup and troubleshooting ↗</a></p>
         </details>
       </details>

@@ -1,13 +1,13 @@
-import {prepareMultiplayer} from './multiplayer.mjs?v=18';
-import {launchSettings} from './performance.mjs?v=18';
-import {readMount, saveMount} from './storage.mjs?v=18';
-import {findRoot, inspectRoot} from './folder.mjs?v=18';
-import {texturePolicy} from './textures.mjs?v=18';
-import {parseDriveFolder, createDriveDirectory} from './drive.mjs?v=18';
-import {loadDriveConfig} from './drive-config.mjs?v=18';
+import {prepareMultiplayer} from './multiplayer.mjs?v=19';
+import {launchSettings} from './performance.mjs?v=19';
+import {readMount, saveMount} from './storage.mjs?v=19';
+import {findRoot, inspectRoot} from './folder.mjs?v=19';
+import {texturePolicy} from './textures.mjs?v=19';
+import {parseDriveFolder, createDriveDirectory} from './drive.mjs?v=19';
+import {beginDriveSignIn,completeDriveSignIn,disconnectDrive,assertDriveSession} from './drive-auth.mjs?v=19';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
-let current, capabilitiesOK = false, busy = true, nativeBC = false, siteDriveKey = '';
+let current, capabilitiesOK = false, busy = true, nativeBC = false;
 function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
 async function stage(label, operation, timeout = 15000) {
   status(label + '...');
@@ -26,7 +26,7 @@ function update() {
     : texture.fallback ? 'Local texture decoding enabled. It can use more RAM/GPU memory and load more slowly.'
     : 'Native BC texture compression will be used.';
   $('choose').disabled = busy || !window.showDirectoryPicker || !crossOriginIsolated;
-  $('drive-connect').disabled = busy || !crossOriginIsolated || !siteDriveKey;
+  $('drive-connect').disabled = busy || !crossOriginIsolated;
   $('drive-link').disabled = busy;
   $('forget').hidden = !current && !remembered;
   $('forget').disabled = busy;
@@ -68,26 +68,35 @@ $('drive-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (busy) return;
   try {
-    const config = {...parseDriveFolder($('drive-link').value), apiKey:siteDriveKey};
-    if (!config.apiKey) throw new Error('Google Drive link loading is not configured for this site.');
-    await connectDrive(config);
+    busy=true;update();status('Opening Google sign-in on the game server…');
+    await beginDriveSignIn(parseDriveFolder($('drive-link').value));
   } catch (error) { status(error.message, true); }
+  finally {busy=false;update();}
 });
 let remembered;
 $('reconnect').addEventListener('click', async () => {
   try {
-    if (remembered.kind === 'drive') { await connectDrive({...remembered.drive,apiKey:siteDriveKey || remembered.drive.apiKey}); return; }
+    if (remembered.kind === 'drive') {
+      const {folderId,resourceKey}=remembered.drive;
+      await beginDriveSignIn({folderId,...(resourceKey?{resourceKey}:{})});return;
+    }
     if (await remembered.handle.requestPermission({mode:'read'}) !== 'granted') throw new Error('Read access was not granted. Choose the folder again.');
     await connect(remembered.handle);
   } catch (error) { status(error.message, true); }
 });
 $('forget').addEventListener('click', async () => {
-  try { await saveMount(null); current = remembered = null; $('reconnect').hidden = true; update(); status('Folder disconnected. Your local files and browser saves have not been deleted.'); }
+  try {
+    const config=(current||remembered)?.drive;
+    await saveMount(null);current=remembered=null;$('reconnect').hidden=true;update();
+    await disconnectDrive(config);
+    status('Folder disconnected. Your local files and browser saves have not been deleted.');
+  }
   catch (error) { status(error.message, true); }
 });
 $('play').addEventListener('click', async () => {
   if (!current || !capabilitiesOK || !texturePolicy(nativeBC,current.bcFallback,$('texture-mode').value).allowed) return;
   try {
+    if(current.kind==='drive')assertDriveSession(current.drive);
     if (!await prepareMultiplayer(current.build)) return;
     if (current.kind !== 'drive' && await current.handle.requestPermission({mode:'read'}) !== 'granted') throw new Error('Read permission is required. Reconnect the folder.');
     // noStore avoids duplicating already-local game archives into the engine's OPFS cache.
@@ -98,7 +107,7 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator)) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Service workers are required.', true); return;
   }
-  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=18', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=19', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
   await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {
@@ -135,13 +144,7 @@ async function boot() {
   const bcRow=document.createElement('li');
   bcRow.textContent=nativeBC ? '✓ Native BC texture compression' : '↪ No native BC: use Auto or Local decoding with fallback assets.';
   $('checks').append(bcRow);
-  try {
-    const config = await stage('Preparing Google Drive access', () => loadDriveConfig());
-    siteDriveKey = config?.apiKey || '';
-    $('drive-availability').textContent = siteDriveKey ? 'Drive access is ready. Paste your shared folder link—no API key or sign-in needed.' : 'Google Drive link loading is not configured for this site. You can still choose a folder through the Files app.';
-  } catch {
-    $('drive-availability').textContent = 'Google Drive access could not be prepared. Reload to retry, or choose a folder through the Files app.';
-  }
+  $('drive-availability').textContent = 'Paste your folder link, then sign in with Google. Files stream through the 1660 game server. No player API key is needed.';
   remembered = await stage('Reading saved folder connection', () => readMount());
   if (remembered?.kind === 'drive') {
     const link = new URL('https://drive.google.com/drive/folders/' + remembered.drive.folderId);
@@ -153,6 +156,10 @@ async function boot() {
   update();
   if (capabilitiesOK) status(remembered ? 'Ready. Reconnect your saved folder or choose another folder.' : 'Ready. Choose the folder containing your extracted browser game.');
   else { status('This browser or GPU is missing: ' + results.filter(([,passed]) => !passed).map(([label]) => label).join(', ') + '. See browser checks below.', true); document.querySelector('details').open = true; }
+  try {
+    const authorized=await completeDriveSignIn();
+    if(authorized){$('drive-link').value='https://drive.google.com/drive/folders/'+authorized.folderId;await connectDrive(authorized);}
+  }catch(error){status(error.message,true);}
 }
 update();
 boot().catch(error => { status('Could not prepare local playback: ' + error.message, true); }).finally(() => { busy=false; update(); });

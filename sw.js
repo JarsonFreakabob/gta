@@ -1,10 +1,11 @@
-import {loadRelay} from './relay-config.mjs?v=18';
-import {localAssetResponse} from './local-response.mjs?v=18';
-import {patchRuntime} from './runtime-patches.mjs?v=18';
-import {createLocalReader} from './local-reader.mjs?v=18';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=18';
-import {readMount} from './storage.mjs?v=18';
-import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=18';
+import {loadRelay} from './relay-config.mjs?v=19';
+import {localAssetResponse} from './local-response.mjs?v=19';
+import {patchRuntime} from './runtime-patches.mjs?v=19';
+import {createLocalReader} from './local-reader.mjs?v=19';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=19';
+import {readMount} from './storage.mjs?v=19';
+import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=19';
+import {assertDriveSession} from './drive-auth.mjs?v=19';
 
 const scope = new URL(self.registration.scope).pathname;
 let relayOrigin='', relayChecked=0;
@@ -41,6 +42,7 @@ async function serveGame(request, url) {
     pathParts(path);
     const record = await readMount();
     if (!record || record.id !== id) return errorResponse(410, 'Folder disconnected or changed. Return to ' + scope + ' and select it again.');
+    if(record.kind==='drive')assertDriveSession(record.drive);
     if (record.kind !== 'drive' && await record.handle.queryPermission({mode:'read'}) !== 'granted') {
       return errorResponse(403, 'Folder permission expired. Return to ' + scope + ' and reconnect the folder.');
     }

@@ -30,29 +30,19 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
 
-      - name: Prepare site and Drive configuration
-        env:
-          DRIVE_API_KEY: ${{ secrets.GTA_DRIVE_API_KEY }}
+      - name: Prepare static site
         run: |
           node <<'NODE'
           const fs = require('node:fs');
           const path = require('node:path');
-          const apiKey = process.env.DRIVE_API_KEY?.trim();
-          if (!apiKey) {
-            throw new Error('Missing repository Actions secret GTA_DRIVE_API_KEY.');
-          }
           const siteDir = path.join(process.env.RUNNER_TEMP, 'gta-pages');
           fs.mkdirSync(siteDir, { recursive: true });
-          const excluded = new Set(['.git', '.github', 'tests']);
+          const excluded = new Set(['.git', '.github', 'tests', 'oauth-server', 'drive-config.json']);
           for (const name of fs.readdirSync('.')) {
             if (!excluded.has(name)) {
               fs.cpSync(name, path.join(siteDir, name), { recursive: true });
             }
           }
-          fs.writeFileSync(
-            path.join(siteDir, 'drive-config.json'),
-            JSON.stringify({ apiKey }) + '\n'
-          );
           NODE
 
       - name: Upload site artifact

@@ -2,6 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const repo = path.join(__dirname,'..');
 const files = {
@@ -41,13 +42,22 @@ for(const [relative,body] of Object.entries(files)) {
 const media=[];
 let ignoredRange=false;
 let origin;
-const redirectFetch = `const originalFetch=globalThis.fetch.bind(globalThis);globalThis.fetch=(input,options)=>{const url=new URL(typeof input==='string'?input:input.url||input.href,globalThis.location.href);if(url.origin==='https://www.googleapis.com'&&url.pathname.startsWith('/drive/v3/')){url.protocol='http:';url.host=new URL(${JSON.stringify('ORIGIN')}).host;url.pathname='/__drive'+url.pathname;return originalFetch(url,options)}return originalFetch(input,options)};`;
+let challenge,folderId,resourceKey,disconnected=false;
+const sessionToken='test-session-'.padEnd(43,'x');
+const redirectFetch = `const originalFetch=globalThis.fetch.bind(globalThis);globalThis.fetch=(input,options)=>{const url=new URL(typeof input==='string'?input:input.url||input.href,globalThis.location.href);if(url.origin==='https://1660-super-pc.taila0c968.ts.net'){url.protocol='http:';url.host=new URL(${JSON.stringify('ORIGIN')}).host;url.pathname='/__drive'+url.pathname;return originalFetch(url,options)}if(url.origin==='https://www.googleapis.com')throw new Error('Anonymous Drive request must not be used');return originalFetch(input,options)};`;
 function json(res,value,status=200){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value))}
 const server=http.createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,origin);
+    if(url.pathname==='/__drive/session/exchange'){
+      let body='';for await(const part of req)body+=part;const data=JSON.parse(body);
+      assert.equal(createHash('sha256').update(data.verifier).digest('base64url'),challenge);challenge=null;disconnected=false;
+      return json(res,{folderId,resourceKey,sessionToken,expiresAt:Date.now()+3600000});
+    }
+    if(url.pathname==='/__drive/session/disconnect'){assert.equal(req.headers.authorization,'Bearer '+sessionToken);disconnected=true;res.writeHead(204);return res.end()}
     if(url.pathname.startsWith('/__drive/drive/v3/files')) {
-      assert.equal(url.searchParams.get('key'),'browser-test-key');
+      assert.equal(url.searchParams.has('key'),false);assert.equal(req.headers.authorization,'Bearer '+sessionToken);
+      if(disconnected)return json(res,{error:'expired'},401);
       const header=req.headers['x-goog-drive-resource-keys']||'';
       const clean=node=>Object.fromEntries(Object.entries(node).filter(([key])=>!['bytes','children'].includes(key)));
       if(url.pathname==='/__drive/drive/v3/files') {
@@ -80,6 +90,11 @@ const server=http.createServer(async(req,res)=>{
   const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE ? {executablePath:process.env.BROWSER_EXECUTABLE} : {channel:'msedge'}),args:['--enable-unsafe-webgpu','--ignore-gpu-blocklist']});
   try {
     const context=await browser.newContext({viewport:{width:1280,height:1000}});
+    await context.route('https://1660-super-pc.taila0c968.ts.net/connect?**',async route=>{
+      const url=new URL(route.request().url());challenge=url.searchParams.get('challenge');folderId=url.searchParams.get('folderId');resourceKey=url.searchParams.get('resourceKey');
+      assert.equal(challenge.length,43);assert.equal(url.searchParams.has('verifier'),false);
+      await route.fulfill({status:302,headers:{location:origin+'/gta/#drive-code='+'c'.repeat(43)}});
+    });
     await context.addInitScript(({redirect})=>{
       (0,eval)(redirect);
       if(navigator.gpu)navigator.gpu.requestAdapter=async()=>({features:new Set(['texture-compression-bc'])});
@@ -93,7 +108,7 @@ const server=http.createServer(async(req,res)=>{
     await page.locator('#drive-source>summary').click();
     await page.locator('#drive-link').fill('https://drive.google.com/drive/folders/root?resourcekey=root-key');
     assert.equal(await page.locator('#drive-key').count(),0,'players are never asked for a key');
-    await page.getByRole('button',{name:'Connect Google Drive',exact:true}).click();
+    await page.getByRole('button',{name:'Sign in with Google & connect',exact:true}).click();
     await page.getByText('Google Drive ready. Press Play to stream your game files.',{exact:true}).waitFor();
     if(process.env.BROWSER_SCREENSHOT)await page.screenshot({path:process.env.BROWSER_SCREENSHOT,fullPage:true});
     await page.getByRole('button',{name:'Play from Google Drive'}).click();
@@ -106,6 +121,9 @@ const server=http.createServer(async(req,res)=>{
     ignoredRange=true;
     const rangeFailure=await page.evaluate(async()=>{const response=await fetch('./data/uncached.bin',{headers:{Range:'bytes=1-2'}});return {status:response.status,text:await response.text()}});
     assert.equal(rangeFailure.status,502);assert.match(rangeFailure.text,/ignored/);ignoredRange=false;
+    disconnected=true;
+    const expired=await page.evaluate(async()=>{const response=await fetch('./data/uncached.bin',{headers:{Range:'bytes=1-2'}});return {status:response.status,text:await response.text()}});
+    assert.equal(expired.status,401);assert.match(expired.text,/sign-in expired/);disconnected=false;
     const gameURL=page.url();await page.goto(origin+'/gta/');
     await page.getByRole('button',{name:'Reconnect folder',exact:true}).waitFor();
     await page.getByRole('button',{name:'Reconnect folder',exact:true}).click();

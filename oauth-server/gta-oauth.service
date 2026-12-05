@@ -1,0 +1,23 @@
+[Unit]
+Description=GTA Google Drive OAuth test
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=john
+Group=john
+WorkingDirectory=/home/john/.local/share/gta-oauth
+ExecStart=/home/john/.local/share/gta-oauth/venv/bin/python server.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+Environment=PYTHONDONTWRITEBYTECODE=1
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

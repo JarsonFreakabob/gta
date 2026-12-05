@@ -1,5 +1,6 @@
-import {fileResponse} from './core.mjs?v=18';
-import {createRangeReader} from './range-reader.mjs?v=18';
+import {fileResponse} from './core.mjs?v=19';
+import {createRangeReader} from './range-reader.mjs?v=19';
+import {oauthOrigin,assertDriveSession} from './drive-auth.mjs?v=19';
 
 const identifier = /^[A-Za-z0-9_-]+$/;
 const folderMime = 'application/vnd.google-apps.folder';
@@ -82,20 +83,29 @@ function resourceHeader(keys, item) {
 }
 function apiClient(config, fetchImpl) {
   return async function request(path, params, keys, consume, range) {
-    const url = new URL('https://www.googleapis.com/drive/v3/' + path);
-    for (const [key,value] of Object.entries({...params,key:config.apiKey})) url.searchParams.set(key,String(value));
+    assertDriveSession(config);
+    const oauth=config.auth==='oauth';
+    const url = new URL((oauth?oauthOrigin:'https://www.googleapis.com')+'/drive/v3/' + path);
+    for (const [key,value] of Object.entries({...params,...(!oauth?{key:config.apiKey}:{})})) url.searchParams.set(key,String(value));
     const headers = new Headers();
+    if(oauth)headers.set('Authorization','Bearer '+config.sessionToken);
     if (keys) headers.set('X-Goog-Drive-Resource-Keys',keys);
     if (range) headers.set('Range',range);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(),timeoutMs);
     try {
       const response = await fetchImpl(url.href,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',headers,signal:controller.signal});
-      if (!response.ok) { await cancelBody(response); throw apiError(response.status); }
+      if (!response.ok) {
+        await cancelBody(response);
+        if(oauth&&response.status===401)throw failure('Google Drive sign-in expired. Return to the launcher and reconnect Google Drive.',401);
+        if(oauth&&response.status===403)throw failure('This signed-in connection cannot read that game file. Check the selected account and folder access, then reconnect.',403);
+        throw apiError(response.status);
+      }
       return await consume(response);
     } catch (error) {
       if (controller.signal.aborted) throw failure('Google Drive timed out. Check the connection or use the Files picker with an offline copy.',504);
       if (Number.isInteger(error?.status)) throw error;
+      if(oauth)throw failure('Could not reach the Google Drive sign-in server on the 1660. Check that the server is online, then reconnect.');
       throw failure('The browser could not read Google Drive’s response. Google may be temporarily blocking downloads from your network, or a network/browser filter may be interfering. Wait before reconnecting. If you use a VPN, check Google access with it disconnected. For reliable offline access, make the files available offline and use Choose game folder.');
     } finally { clearTimeout(timeout); }
   };
@@ -122,12 +132,14 @@ export function parseDriveFolder(input) {
 }
 
 export async function createDriveDirectory(config, {fetchImpl = fetch} = {}) {
+  const oauth=config?.auth==='oauth';
+  if(oauth)assertDriveSession(config);
   if (!config || typeof config.folderId !== 'string' || !identifier.test(config.folderId) ||
-      typeof config.apiKey !== 'string' || !config.apiKey.trim() || /[\u0000-\u001f\u007f]/.test(config.apiKey) ||
+      (!oauth&&(typeof config.apiKey !== 'string' || !config.apiKey.trim() || /[\u0000-\u001f\u007f]/.test(config.apiKey))) ||
       (config.resourceKey !== undefined && (typeof config.resourceKey !== 'string' || !identifier.test(config.resourceKey)))) {
     throw new Error('Enter a valid Google Drive folder link and browser API key.');
   }
-  const saved = {folderId:config.folderId,apiKey:config.apiKey.trim(),...(config.resourceKey ? {resourceKey:config.resourceKey} : {})};
+  const saved = {folderId:config.folderId,...(oauth?{auth:'oauth',sessionToken:config.sessionToken,expiresAt:config.expiresAt}:{apiKey:config.apiKey.trim()}),...(config.resourceKey ? {resourceKey:config.resourceKey} : {})};
   const request = apiClient(saved,fetchImpl);
   const readRanges = createRangeReader((read,start,end)=>read(start,end));
   const directories = new Map(), files = new Map();
@@ -140,7 +152,7 @@ export async function createDriveDirectory(config, {fetchImpl = fetch} = {}) {
     if (directories.has(item.id)) return directories.get(item.id);
     const keys = new Map(ancestorKeys);
     if (item.resourceKey) keys.set(item.id,item.resourceKey);
-    const directoryConfig = {folderId:item.id,apiKey:saved.apiKey,...(item.resourceKey ? {resourceKey:item.resourceKey} : {})};
+    const directoryConfig = {...saved,folderId:item.id,...(item.resourceKey ? {resourceKey:item.resourceKey} : {})};
     let listing;
     async function children() {
       if (!listing) listing = (async () => {

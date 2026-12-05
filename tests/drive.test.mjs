@@ -64,6 +64,23 @@ async function mount(source) {
   assert.equal(typeof drive.createDriveDirectory, 'function', 'Drive directory adapter must exist');
   return drive.createDriveDirectory(source.config, {fetchImpl:source.fetchImpl});
 }
+test('OAuth Drive requests use only the fixed server and keep the scoped bearer out of URLs',async()=>{
+ const source=fixture();let requests=0;
+ const config={folderId:'root',auth:'oauth',sessionToken:'s'.repeat(43),expiresAt:Date.now()+3600000};
+ const root=await drive.createDriveDirectory(config,{fetchImpl:async(input,init)=>{
+  requests++;const url=new URL(input);
+  assert.equal(url.origin,'https://1660-super-pc.taila0c968.ts.net');
+  assert.equal(url.searchParams.has('key'),false);assert.ok(!url.href.includes(config.sessionToken));
+  assert.equal(new Headers(init.headers).get('Authorization'),'Bearer '+config.sessionToken);
+  url.hostname='www.googleapis.com';url.searchParams.set('key','test-api-key');
+  return source.fetchImpl(url,init);
+ }});
+ const file=await fileAt(root,'data/archive.bin');assert.equal(await file.slice(2,5).text(),'234');
+ const nested=await root.getDirectoryHandle('data');assert.equal(nested.config.auth,'oauth');assert.equal(nested.config.apiKey,undefined);
+ const count=requests;
+ await assert.rejects(()=>drive.createDriveDirectory({...config,expiresAt:Date.now()-1},{fetchImpl:()=>requests++}),error=>error.status===401);
+ assert.equal(requests,count);
+});
 function gameAssets() {
   return {
     'GrandV-assets/mirror/playgta5.com/index.html':"const BASE='/b/build1';",

@@ -41,3 +41,19 @@ test('game crash stops the progress timer and displays the first error safely',(
  listener({data:{text:'later error'}});assert.doesNotMatch(label.textContent,/later error/);
  assert.equal(vm.runInContext('clientLog',ctx),true);
 });
+
+test('small archive header reads and a later boundary-crossing read return exact bytes',{skip:!process.env.GTA_IO_WORKER},async()=>{
+ const source=readFileSync(process.env.GTA_IO_WORKER,'utf8');
+ const context=vm.createContext({importScripts(){},self:{postMessage(){}},BroadcastChannel:class{},performance,setTimeout,clearTimeout,setInterval(){}});
+ vm.runInContext(patchRuntime(source,'b/8b0b5899ed/io_worker.js',{fast:true}),context);
+ const result=await vm.runInContext(`(async()=>{
+   const ranges=[];files=[{path:'archive.rpf',size:1048576}];
+   mem=new WebAssembly.Memory({initial:1,maximum:1,shared:true});HEAPU8=new Uint8Array(mem.buffer);
+   fetchRange=async(f,a,b,write)=>{ranges.push([a,b]);write(Uint8Array.from({length:b-a+1},(_,i)=>(i+a)%251),0);return b-a+1};
+   for(const [off,len] of [[0,16],[16000,32],[16380,16],[0,64]]){
+     if(await readWithoutStore(0,off,len,0)!==len)throw Error('short read');
+     if(!HEAPU8.slice(0,len).every((x,i)=>x===(off+i)%251))throw Error('wrong byte');
+   }return ranges;
+ })()`,context);
+ assert.equal(JSON.stringify(result),JSON.stringify([[0,16383],[0,262143]]));
+});

@@ -34,6 +34,13 @@ def fingerprint(info):
             info.st_mtime_ns, info.st_ctime_ns if os.name == 'posix' else 0)
 
 
+def packed_path(root, parts, version):
+    if len(parts) != 3 or parts[0] != 'b' or not parts[-1].endswith('.wasm'):
+        return None
+    key = hashlib.sha256(json.dumps([parts, version]).encode()).hexdigest()
+    return root.parent / '.gta-packed' / (key + '.gz')
+
+
 def safe_name(name):
     return bool(name and name not in ('.', '..') and
                 not re.search(r'[\\/\x00-\x1f\x7f]', name))
@@ -109,7 +116,9 @@ class Assets:
             self.records[identifier] = (parts, None if is_dir else digest)
         else:
             identifier = 'root'
-        return {'id': identifier, 'name': parts[-1] if parts else self.root.name,
+        packed = packed_path(self.root, parts, digest)
+        return {**({'packedEngine': True} if packed and packed.is_file() else {}),
+                'id': identifier, 'name': parts[-1] if parts else self.root.name,
                 'mimeType': FOLDER_MIME if is_dir else (mimetypes.guess_type(parts[-1])[0] or 'application/octet-stream'),
                 **({} if is_dir else {'size': str(info.st_size)}),
                 'capabilities': {'canDownload': not is_dir}}
@@ -307,6 +316,30 @@ def create_app(root, password):
 
     async def file(request):
         identifier = request.match_info['identifier']
+        if request.query.get('alt') == 'engine':
+            info = assets.get_metadata(identifier)
+            if not info.get('packedEngine') or 'Range' in request.headers:
+                raise web.HTTPNotFound(text='Packed engine unavailable')
+            parts, version = assets.record(identifier)
+            path = packed_path(assets.root, parts, version)
+            try:
+                await asyncio.wait_for(transfers.acquire(), timeout=1)
+            except TimeoutError:
+                raise web.HTTPServiceUnavailable(text='Server busy; retry', headers={'Retry-After': '1'}) from None
+            try:
+                with path.open('rb') as packed:
+                    response = web.StreamResponse(headers={
+                        'Content-Type': 'application/wasm', 'Content-Encoding': 'gzip',
+                        'Content-Length': str(os.fstat(packed.fileno()).st_size)})
+                    await response.prepare(request)
+                    if request.method != 'HEAD':
+                        while chunk := await asyncio.to_thread(packed.read, 256 * 1024):
+                            async with asyncio.timeout(30):
+                                await response.write(chunk)
+                    await response.write_eof()
+                    return response
+            finally:
+                transfers.release()
         if request.query.get('alt') != 'media':
             return web.json_response(assets.get_metadata(identifier))
         try:

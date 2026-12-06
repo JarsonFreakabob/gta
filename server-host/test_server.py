@@ -62,6 +62,31 @@ class AssetServerTests(unittest.IsolatedAsyncioTestCase):
         return await self.client.get('/assets/v1/files/' + item['id'],
             params={'alt': 'media'}, headers={**headers, **({'Range': byte_range} if byte_range else {})})
 
+    async def test_packed_engine_is_authenticated_and_tied_to_the_original(self):
+        import gzip
+        source = self.root / 'b' / 'build' / 'game.wasm'
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b'payload' * 1024)
+        parts = source.relative_to(self.root).parts
+        packed = server.packed_path(self.root, parts, server.fingerprint(source.stat()))
+        packed.parent.mkdir()
+        packed.write_bytes(gzip.compress(source.read_bytes()))
+        _, headers = await self.login()
+        async def child(parent, name):
+            listing = await (await self.listing(headers, parent)).json()
+            return next(item for item in listing['files'] if item['name'] == name)
+        folder = await child('root', 'b')
+        build = await child(folder['id'], 'build')
+        item = await child(build['id'], 'game.wasm')
+        self.assertTrue(item['packedEngine'])
+        url = '/assets/v1/files/' + item['id'] + '?alt=engine'
+        self.assertEqual((await self.client.get(url)).status, 401)
+        response = await self.client.get(url, headers=headers)
+        self.assertEqual(response.headers['Content-Encoding'], 'gzip')
+        self.assertEqual(await response.read(), source.read_bytes())
+        source.write_bytes(b'replaced')
+        self.assertEqual((await self.client.get(url, headers=headers)).status, 409)
+
     async def test_password_required_and_secrets_not_returned(self):
         for path in ['/assets/v1/files/root', '/assets/v1/files']:
             response = await self.client.get(path)

@@ -1,13 +1,13 @@
-import {loadRelay} from './relay-config.mjs?v=22';
-import {localAssetResponse} from './local-response.mjs?v=22';
-import {patchRuntime} from './runtime-patches.mjs?v=22';
-import {createLocalReader} from './local-reader.mjs?v=22';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=22';
-import {readMount} from './storage.mjs?v=22';
-import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=22';
+import {loadRelay} from './relay-config.mjs?v=23';
+import {localAssetResponse} from './local-response.mjs?v=23';
+import {patchRuntime} from './runtime-patches.mjs?v=23';
+import {createLocalReader} from './local-reader.mjs?v=23';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=23';
+import {readMount} from './storage.mjs?v=23';
+import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=23';
 
-import {assertServerSession, serverOrigin} from './server-auth.mjs?v=22';
-import {startupCacheDatabaseName} from './startup-loading.mjs?v=22';
+import {assertServerSession, serverOrigin} from './server-auth.mjs?v=23';
+import {startupCacheDatabaseName} from './startup-loading.mjs?v=23';
 const remote=kind=>kind==='server';
 const scope = new URL(self.registration.scope).pathname;
 let relayOrigin='', relayChecked=0;

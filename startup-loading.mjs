@@ -124,6 +124,9 @@ export function createStartupLoader(options = {}, environment = {}) {
     if(!Array.isArray(entry) || !Array.isArray(entry[1]))continue;
     const id=environment.pathIndex.get(entry[0]),file=environment.files[id];
     if(!file || !Number.isSafeInteger(file.size) || file.size<=0 || file.resourcePatch)continue;
+    const headerOnly=file.size>BLOCK && file.path.endsWith('.rpf') && entry[1].every(range =>
+      Array.isArray(range) && range.length===2 && Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) &&
+      range[0]>=0 && range[0]<=range[1] && range[1]<16384);
     for(const range of entry[1]){
      if(!Array.isArray(range))continue;
      const [start,end]=range;
@@ -133,12 +136,12 @@ export function createStartupLoader(options = {}, environment = {}) {
       const key=id+':'+block;if(seen.has(key))continue;
       // Reserve full blocks even for short tails, bounding both work and memory.
       if(reserved+BLOCK>BUDGET)break outer;
-      seen.add(key);reserved+=BLOCK;tasks.push([id,block]);
+      seen.add(key);reserved+=BLOCK;tasks.push([id,block,headerOnly]);
      }
     }
    }
    let next=0;
-   const lane=async()=>{while(next<tasks.length && valid()){const [id,block]=tasks[next++];try{await environment.readBlock(id,block);}catch{}}};
+   const lane=async()=>{while(next<tasks.length && valid()){const [id,block,headerOnly]=tasks[next++];try{await environment.readBlock(id,block,headerOnly);}catch{}}};
    await Promise.all([lane(),lane()]);
   }catch{} // Speculation is always optional, including malformed/missing bootsets.
  }

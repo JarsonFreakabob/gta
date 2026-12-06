@@ -1,7 +1,7 @@
-import {fileResponse} from './core.mjs?v=22';
-import {createRangeReader} from './range-reader.mjs?v=22';
-import {oauthOrigin,assertDriveSession} from './drive-auth.mjs?v=22';
-import {serverOrigin,assertServerSession} from './server-auth.mjs?v=22';
+import {fileResponse} from './core.mjs?v=23';
+import {createRangeReader} from './range-reader.mjs?v=23';
+import {oauthOrigin,assertDriveSession} from './drive-auth.mjs?v=23';
+import {serverOrigin,assertServerSession} from './server-auth.mjs?v=23';
 
 const identifier = /^[A-Za-z0-9_-]+$/;
 const folderMime = 'application/vnd.google-apps.folder';
@@ -229,7 +229,7 @@ export async function createDriveDirectory(config, {fetchImpl = fetch} = {}) {
         const child = await childNamed(name);
         if (child.mimeType === folderMime) throw new DOMException('Asset entry is not a file.','TypeMismatchError');
         const size = checkBlob(child);
-        if (!files.has(child.id)) files.set(child.id,remoteFile(child,size,request,resourceHeader(keys,child),readRanges));
+        if (!files.has(child.id)) files.set(child.id,remoteFile(child,size,request,resourceHeader(keys,child),readRanges,server));
         return {kind:'file',name:child.name,async getFile() { return files.get(child.id); }};
       },
     };
@@ -267,7 +267,7 @@ function chunkQueue(readRange,start,end) {
     },
   };
 }
-function remoteFile(item, size, request, keys, readRanges) {
+function remoteFile(item, size, request, keys, readRanges, server) {
   const readRange=(start,end)=>readRanges(readDirect,start,end);
   async function readDirect(start, end) {
     if (end <= start) return new Uint8Array();
@@ -307,6 +307,14 @@ function remoteFile(item, size, request, keys, readRanges) {
     };
   }
   const file = {kind:'drive',name:item.name,size,type:item.mimeType,slice,async text() { return slice().text(); }};
+  if (server && item.packedEngine === true && item.name.endsWith('.wasm')) {
+    file.openEngine = () => request('files/'+item.id, {alt:'engine'}, keys, response => {
+      if (response.status !== 200 || response.headers.get('Content-Type') !== 'application/wasm') {
+        throw failure('Unexpected game engine response');
+      }
+      return response.body;
+    });
+  }
   fileReaders.set(file,readRange);
   return file;
 }
@@ -316,6 +324,14 @@ export async function driveAssetResponse(file, request, type = 'application/octe
   if (!readRange) throw new TypeError('Expected a Google Drive file.');
   const metadata = fileResponse({size:file.size},{method:'HEAD',headers:request.headers},type);
   if (request.method === 'HEAD' || metadata.status === 416 || file.size === 0) return metadata;
+  if (file.openEngine && !request.headers.has('Range')) {
+    try {
+      return new Response(await file.openEngine(), {headers:metadata.headers});
+    } catch (error) {
+      if (![404,503].includes(error.status)) throw error;
+      // Use the ordinary bounded range path if the packed copy is unavailable.
+    }
+  }
   const range = metadata.headers.get('Content-Range');
   const match = range && /^bytes (\d+)-(\d+)\//.exec(range);
   const start = match ? Number(match[1]) : 0, end = match ? Number(match[2])+1 : file.size;

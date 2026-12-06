@@ -1,5 +1,5 @@
-import {installFailureNotice} from './failure-ui.mjs?v=22';
-import {createStartupLoader, startupCacheDatabaseName} from './startup-loading.mjs?v=22';
+import {installFailureNotice} from './failure-ui.mjs?v=23';
+import {createStartupLoader, startupCacheDatabaseName} from './startup-loading.mjs?v=23';
 // Compatibility changes to the inspected GrandV browser build; local assets stay read-only.
 export function patchRuntime(source,path,loadingOptions={}) {
  if(path==='b/8b0b5899ed/io_worker.js'&&(loadingOptions.fast || loadingOptions.cache)&&!source.includes('local-startup-loading-v1')) {
@@ -7,13 +7,27 @@ export function patchRuntime(source,path,loadingOptions={}) {
    expiresAt:loadingOptions.expiresAt,databaseName:loadingOptions.databaseName || startupCacheDatabaseName()};
   const header='async function getMemBlock(id, block) {';
   const network='let got = await fetchRange(f, block * MBS, block * MBS + data.length - 1, (chunk, at) => data.set(chunk, at));';
+  const demand='const data = await getMemBlock(id, block);';
+  const allocation='let data = new Uint8Array(Math.min(MBS, f.size - block * MBS));';
   const initialization='async function init(m) {';
   const manifest='files.forEach((f, i) => pathIndex.set(f.path, i));';
   const bootset='if (sh && m.bootset && !m.record) prefetch(m.bootset);';
-  for(const anchor of [header,network,initialization,manifest,bootset]) {
+  for(const anchor of [header,network,allocation,demand,initialization,manifest,bootset]) {
    if(source.split(anchor).length!==2)throw new Error('Unsupported IO worker: startup loading patch anchor changed');
   }
-  source=source.replace(header,()=>`// local-startup-loading-v1\n${createStartupLoader.toString()}\nlet startupLoading=null;\nasync function getMemBlock(id, block, low = false) {`);
+  source=source.replace(header,()=>`// local-startup-loading-v1\n${createStartupLoader.toString()}\nlet startupLoading=null;\nasync function getMemBlock(id, block, low = false, headerOnly = false) {`);
+  // Keep the small archive prefix separate from the full block. Prefer a full
+  // block if another read has already downloaded it or is waiting for it.
+  const keyPattern=/const key = id \* 1048576 \+ block;\s+const hit = memCache\.get\(key\);/g;
+  if ([...source.matchAll(keyPattern)].length !== 1) throw new Error('Unsupported IO worker: archive key changed');
+  source=source.replace(keyPattern, () => `const fullKey = id * 1048576 + block;
+    headerOnly = headerOnly && block === 0 && !memCache.has(fullKey) && !inflight.has(fullKey);
+    const key = headerOnly ? 'header:' + id : fullKey;
+    const hit = memCache.get(key);`);
+  source=source.replace(allocation, 'let data = new Uint8Array(Math.min(headerOnly ? 16384 : MBS, f.size - block * MBS));');
+  source=source.replace(demand, `const headerOnly = off + len <= 16384 && files[id].size > MBS && files[id].path.endsWith('.rpf');
+    const data = await getMemBlock(id, block, false, headerOnly);
+    views(); // local-reader-memory-refresh-v1`);
   source=source.replace(network,()=>`const download = async () => {
     const count = await fetchRange(f, block * MBS, block * MBS + data.length - 1, (chunk, at) => data.set(chunk, at), false, low, !low);
     return data.subarray(0,count);
@@ -23,7 +37,7 @@ export function patchRuntime(source,path,loadingOptions={}) {
    let got = bytes.length;`);
   source=source.replace(initialization,()=>initialization+'\n m={...m,noStore:true,ioParallel:4};');
   source=source.replace(manifest,()=>manifest+`\n startupLoading=createStartupLoader({...${JSON.stringify(options)},manifest:j},{
-  files,pathIndex,readBlock:(id,block)=>getMemBlock(id,block,true),
+  files,pathIndex,readBlock:(id,block,headerOnly)=>getMemBlock(id,block,true,headerOnly),
   fetchBootset:async name=>{const response=await fetchRetry(base+name,{cache:'no-store',priority:'low'});if(!response.ok)throw Error('Bootset unavailable');return response.json();}
  });`);
   source=source.replace(bootset,()=>bootset+'\n if (!sh && m.bootset && !m.record) void startupLoading.prefetch(m.bootset);');

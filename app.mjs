@@ -1,11 +1,11 @@
-import {prepareMultiplayer} from './multiplayer.mjs?v=22';
-import {launchSettings} from './performance.mjs?v=22';
-import {readMount, saveMount} from './storage.mjs?v=22';
-import {findRoot, inspectRoot} from './folder.mjs?v=22';
-import {texturePolicy} from './textures.mjs?v=22';
-import {createDriveDirectory} from './drive.mjs?v=22';
-import {beginServerSession,disconnectServer,assertServerSession} from './server-auth.mjs?v=22';
-import {clearStartupCache} from './startup-loading.mjs?v=22';
+import {prepareMultiplayer} from './multiplayer.mjs?v=23';
+import {launchSettings} from './performance.mjs?v=23';
+import {readMount, saveMount} from './storage.mjs?v=23';
+import {findRoot, inspectRoot} from './folder.mjs?v=23';
+import {texturePolicy} from './textures.mjs?v=23';
+import {createDriveDirectory} from './drive.mjs?v=23';
+import {beginServerSession,disconnectServer,assertServerSession} from './server-auth.mjs?v=23';
+import {clearStartupCache} from './startup-loading.mjs?v=23';
 const remote=kind=>kind==='server';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
@@ -157,7 +157,7 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator)) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Service workers are required.', true); return;
   }
-  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=22', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=23', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
   await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {

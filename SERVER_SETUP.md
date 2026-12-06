@@ -1,6 +1,6 @@
 # Direct multiplayer and PC-hosted streaming (V20)
 
-The public server is https://72.80.69.98:19191. Players do not need Tailscale or Google sign-in for this source. The same join password protects multiplayer and server-streamed assets.
+The public server is https://72.80.69.98:19191. Players do not need Tailscale or Google sign-in for this source. Multiplayer and server-streamed assets use separate passwords.
 
 ## Router and services
 
@@ -23,7 +23,7 @@ Chunks are at most 4 MiB, with the launcher's existing bounded memory cache and 
 
 ## Deployment and renewal
 
-Service source: server-host/server.py and relay-server.py. Runtime paths: /home/john/.local/share/gta-assets and /home/john/.local/share/gta-relay. Both read the existing private join-password configuration outside the public asset root. Never commit private-config.json, client.json, session tokens or certificate private keys.
+Service source: server-host/server.py and relay-server.py. Runtime paths: /home/john/.local/share/gta-assets and /home/john/.local/share/gta-relay. Each reads its own private-config.json containing its password under join_password, outside the public asset root. Changing the relay password does not change the streaming password. Never commit private-config.json, client.json, session tokens or certificate private keys.
 
 Deployment templates are in server-host/deploy/. The assets unit is server-host/gta-assets.service. Nginx uses /etc/letsencrypt/live/gta-direct-ip/fullchain.pem and privkey.pem. Certbot is isolated in /opt/gta-certbot; the IP certificate uses the shortlived profile. gta-cert-renew.timer checks twice daily and the executable renewal-hooks/deploy/gta-nginx hook tests and reloads Nginx after renewal. Keep port80 forwarded so renewal can succeed.
 

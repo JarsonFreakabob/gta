@@ -46,7 +46,7 @@ let ignoredRange=false;
 let origin;
 let challenge,folderId,resourceKey,disconnected=false;
 const sessionToken='test-session-'.padEnd(43,'x');
-const redirectFetch = `const originalFetch=globalThis.fetch.bind(globalThis);globalThis.fetch=(input,options)=>{const url=new URL(typeof input==='string'?input:input.url||input.href,globalThis.location.href);if(url.origin==='https://1660-super-pc.taila0c968.ts.net'||url.origin==='https://72.80.69.98:19191'){url.protocol='http:';url.host=new URL(${JSON.stringify('ORIGIN')}).host;url.pathname='/__drive'+url.pathname;return originalFetch(url,options)}if(url.origin==='https://www.googleapis.com')throw new Error('Anonymous Drive request must not be used');return originalFetch(input,options)};`;
+const redirectFetch = `const originalFetch=globalThis.fetch.bind(globalThis);globalThis.fetch=(input,options)=>{const url=new URL(typeof input==='string'?input:input.url||input.href,globalThis.location.href);if(url.origin==='https://1660-super-pc.taila0c968.ts.net'||url.origin==='https://72.80.69.98:19191'){url.protocol='http:';url.host=new URL(${JSON.stringify('ORIGIN')}).host;url.pathname='/__drive'+url.pathname;if(url.pathname.endsWith('/assets/v1/read')&&options.cache!=='default')throw Error('Preflight cache bypassed');return originalFetch(url,options)}if(url.origin==='https://www.googleapis.com')throw new Error('Anonymous Drive request must not be used');return originalFetch(input,options)};`;
 function json(res,value,status=200){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value))}
 const server=http.createServer(async(req,res)=>{
   try {

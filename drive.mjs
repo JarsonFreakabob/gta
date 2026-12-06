@@ -117,7 +117,7 @@ function apiClient(config, fetchImpl) {
       for(let attempt=0;;attempt++) {
         controller.signal.throwIfAborted();
         assertServerSession(config);
-        response = await fetchImpl(url.href,{method:sharedRead?'POST':'GET',body:sharedRead?JSON.stringify({id:sharedReadId}):undefined,mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',headers,signal:controller.signal});
+        response = await fetchImpl(url.href,{method:sharedRead?'POST':'GET',body:sharedRead?JSON.stringify({id:sharedReadId}):undefined,mode:'cors',credentials:'omit',redirect:'error',cache:sharedRead?'default':'no-store',headers,signal:controller.signal});
         if(!server||response.status!==503||attempt>=4)break;
         const delay=busyDelay(response,attempt);
         await cancelBody(response);

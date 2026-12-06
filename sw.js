@@ -4,7 +4,7 @@ import {patchRuntime} from './runtime-patches.mjs?v=24';
 import {createLocalReader} from './local-reader.mjs?v=24';
 import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=24';
 import {readMount} from './storage.mjs?v=24';
-import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=24';
+import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=24.1';
 
 import {assertServerSession, serverOrigin} from './server-auth.mjs?v=24';
 import {startupCacheDatabaseName} from './startup-loading.mjs?v=24';

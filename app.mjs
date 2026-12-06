@@ -3,7 +3,7 @@ import {launchSettings} from './performance.mjs?v=24';
 import {readMount, saveMount} from './storage.mjs?v=24';
 import {findRoot, inspectRoot} from './folder.mjs?v=24';
 import {texturePolicy} from './textures.mjs?v=24';
-import {createDriveDirectory} from './drive.mjs?v=24';
+import {createDriveDirectory} from './drive.mjs?v=24.1';
 import {beginServerSession,disconnectServer,assertServerSession} from './server-auth.mjs?v=24';
 import {clearStartupCache} from './startup-loading.mjs?v=24';
 const remote=kind=>kind==='server';
@@ -157,7 +157,7 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator)) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Service workers are required.', true); return;
   }
-  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=24', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=24.1', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
   await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {

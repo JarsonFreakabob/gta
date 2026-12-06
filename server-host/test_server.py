@@ -87,6 +87,21 @@ class AssetServerTests(unittest.IsolatedAsyncioTestCase):
         source.write_bytes(b'replaced')
         self.assertEqual((await self.client.get(url, headers=headers)).status, 409)
 
+    async def test_shared_read_enforces_session_and_range(self):
+        _, auth = await self.login()
+        item = await self.file(auth)
+        url = '/assets/v1/read'
+        payload = {'id': item['id']}
+        headers = {**auth, 'Range': 'bytes=2-5'}
+        self.assertEqual((await self.client.post(url, json=payload)).status, 401)
+        response = await self.client.post(url, json=payload, headers=headers)
+        original = await self.media(auth, item)
+        self.assertEqual(response.status, 206)
+        self.assertEqual(response.headers['Content-Range'], original.headers['Content-Range'])
+        self.assertEqual(await response.read(), await original.read())
+        self.assertEqual((await self.client.post(url, json=payload, headers=auth)).status, 416)
+        self.assertEqual((await self.client.post(url, json={'id': '../other'}, headers=headers)).status, 400)
+
     async def test_password_required_and_secrets_not_returned(self):
         for path in ['/assets/v1/files/root', '/assets/v1/files']:
             response = await self.client.get(path)

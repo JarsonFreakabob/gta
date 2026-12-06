@@ -117,7 +117,8 @@ class Assets:
         else:
             identifier = 'root'
         packed = packed_path(self.root, parts, digest)
-        return {**({'packedEngine': True} if packed and packed.is_file() else {}),
+        return {**({'sharedRanges': True} if is_dir else {}),
+                **({'packedEngine': True} if packed and packed.is_file() else {}),
                 'id': identifier, 'name': parts[-1] if parts else self.root.name,
                 'mimeType': FOLDER_MIME if is_dir else (mimetypes.guess_type(parts[-1])[0] or 'application/octet-stream'),
                 **({} if is_dir else {'size': str(info.st_size)}),
@@ -244,6 +245,8 @@ def create_app(root, password):
         response.headers['Vary'] = 'Origin'
         if request.headers.get('Origin') == ORIGIN:
             response.headers['Access-Control-Allow-Origin'] = ORIGIN
+            if request.method == 'OPTIONS':
+                response.headers['Access-Control-Max-Age'] = '7200'
             response.headers['Access-Control-Allow-Methods'] = 'GET, HEAD, POST, DELETE, OPTIONS'
             response.headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, Range'
             response.headers['Access-Control-Expose-Headers'] = 'Content-Range, Content-Length, Accept-Ranges, Retry-After'
@@ -342,6 +345,19 @@ def create_app(root, password):
                 transfers.release()
         if request.query.get('alt') != 'media':
             return web.json_response(assets.get_metadata(identifier))
+        return await send_range(request, identifier)
+
+    async def shared_range(request):
+        try:
+            payload = await request.json()
+        except (ValueError, UnicodeError):
+            raise web.HTTPBadRequest(text='Expected a file ID') from None
+        identifier = payload.get('id') if isinstance(payload, dict) else None
+        if not isinstance(identifier, str) or not IDENTIFIER.fullmatch(identifier):
+            raise web.HTTPBadRequest(text='Invalid file ID')
+        return await send_range(request, identifier)
+
+    async def send_range(request, identifier):
         try:
             await asyncio.wait_for(transfers.acquire(), timeout=1)
         except TimeoutError:
@@ -365,6 +381,7 @@ def create_app(root, password):
     app.router.add_post('/assets/v1/session', session)
     app.router.add_post('/assets/v1/disconnect', disconnect)
     app.router.add_delete('/assets/v1/disconnect', disconnect)
+    app.router.add_post('/assets/v1/read', shared_range)
     app.router.add_get('/assets/v1/files', files)
     app.router.add_get('/assets/v1/files/{identifier}', file)
     return app

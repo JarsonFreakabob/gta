@@ -1,5 +1,5 @@
-import {installFailureNotice} from './failure-ui.mjs?v=23';
-import {createStartupLoader, startupCacheDatabaseName} from './startup-loading.mjs?v=23';
+import {installFailureNotice} from './failure-ui.mjs?v=24';
+import {createStartupLoader, startupCacheDatabaseName} from './startup-loading.mjs?v=24';
 // Compatibility changes to the inspected GrandV browser build; local assets stay read-only.
 export function patchRuntime(source,path,loadingOptions={}) {
  if(path==='b/8b0b5899ed/io_worker.js'&&(loadingOptions.fast || loadingOptions.cache)&&!source.includes('local-startup-loading-v1')) {

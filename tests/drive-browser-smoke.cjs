@@ -28,14 +28,14 @@ const files = {
   'data/manifest.json':'{}','data/one.bin':'0123456789','data/uncached.bin':'0123456789'
 };
 const mimeFolder='application/vnd.google-apps.folder';
-const nodes=new Map([['root',{id:'root',name:'Shared upload',mimeType:mimeFolder,resourceKey:'root-key',children:[]}]]);
+const nodes=new Map([['root',{id:'root',name:'Shared upload',sharedRanges:serverMode,mimeType:mimeFolder,resourceKey:'root-key',children:[]}]]);
 let serial=0;
 for(const [relative,body] of Object.entries(files)) {
   let parent=nodes.get('root');
   const parts=('GrandV-assets/mirror/playgta5.com/'+relative).split('/');
   for(const name of parts.slice(0,-1)) {
     let child=parent.children.map(id=>nodes.get(id)).find(item=>item.name===name);
-    if(!child){child={id:'id'+(++serial),name,mimeType:mimeFolder,resourceKey:'key'+serial,children:[]};nodes.set(child.id,child);parent.children.push(child.id)}
+    if(!child){child={id:'id'+(++serial),name,sharedRanges:serverMode,mimeType:mimeFolder,resourceKey:'key'+serial,children:[]};nodes.set(child.id,child);parent.children.push(child.id)}
     parent=child;
   }
   const bytes=Buffer.from(body),child={id:'id'+(++serial),name:parts.at(-1),mimeType:'application/octet-stream',resourceKey:'key'+serial,size:String(bytes.length),capabilities:{canDownload:true},bytes};
@@ -61,6 +61,10 @@ const server=http.createServer(async(req,res)=>{
       return json(res,{folderId,resourceKey,sessionToken,expiresAt:Date.now()+3600000});
     }
     if(url.pathname==='/__drive/session/disconnect'||url.pathname==='/__drive/assets/v1/disconnect'){assert.equal(req.headers.authorization,'Bearer '+sessionToken);disconnected=true;res.writeHead(204);return res.end()}
+    if(url.pathname==='/__drive/assets/v1/read'){
+      assert.equal(req.method,'POST');let body='';for await(const part of req)body+=part;
+      const {id}=JSON.parse(body);assert.ok(nodes.has(id));url.pathname='/__drive/assets/v1/files/'+id;url.searchParams.set('alt','media');
+    }
     if(serverMode&&url.pathname.startsWith('/__drive/drive/'))throw new Error('Server mode must not use Google Drive');
     if(url.pathname.startsWith('/__drive/assets/v1/files')){assert.equal(req.headers['x-goog-drive-resource-keys'],undefined);url.pathname=url.pathname.replace('/assets/v1/','/drive/v3/');}
     if(url.pathname.startsWith('/__drive/drive/v3/files')) {

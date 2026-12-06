@@ -1,7 +1,7 @@
-import {fileResponse} from './core.mjs?v=23';
-import {createRangeReader} from './range-reader.mjs?v=23';
-import {oauthOrigin,assertDriveSession} from './drive-auth.mjs?v=23';
-import {serverOrigin,assertServerSession} from './server-auth.mjs?v=23';
+import {fileResponse} from './core.mjs?v=24';
+import {createRangeReader} from './range-reader.mjs?v=24';
+import {oauthOrigin,assertDriveSession} from './drive-auth.mjs?v=24';
+import {serverOrigin,assertServerSession} from './server-auth.mjs?v=24';
 
 const identifier = /^[A-Za-z0-9_-]+$/;
 const folderMime = 'application/vnd.google-apps.folder';
@@ -97,7 +97,7 @@ function waitForRetry(ms, signal) {
   });
 }
 function apiClient(config, fetchImpl) {
-  return async function request(path, params, keys, consume, range) {
+  return async function request(path, params, keys, consume, range, sharedReadId) {
     assertDriveSession(config);assertServerSession(config);
     const server=config.auth==='server',oauth=config.auth==='oauth',authenticated=server||oauth;
     const url = new URL((server?serverOrigin+'/assets/v1/':(oauth?oauthOrigin:'https://www.googleapis.com')+'/drive/v3/') + path);
@@ -106,6 +106,8 @@ function apiClient(config, fetchImpl) {
     if(authenticated)headers.set('Authorization','Bearer '+config.sessionToken);
     if (keys&&!server) headers.set('X-Goog-Drive-Resource-Keys',keys);
     if (range) headers.set('Range',range);
+    const sharedRead = server && typeof sharedReadId === 'string';
+    if (sharedRead) headers.set('Content-Type','application/json');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(),timeoutMs);
     try {
@@ -115,7 +117,7 @@ function apiClient(config, fetchImpl) {
       for(let attempt=0;;attempt++) {
         controller.signal.throwIfAborted();
         assertServerSession(config);
-        response = await fetchImpl(url.href,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',headers,signal:controller.signal});
+        response = await fetchImpl(url.href,{method:sharedRead?'POST':'GET',body:sharedRead?JSON.stringify({id:sharedReadId}):undefined,mode:'cors',credentials:'omit',redirect:'error',cache:'no-store',headers,signal:controller.signal});
         if(!server||response.status!==503||attempt>=4)break;
         const delay=busyDelay(response,attempt);
         await cancelBody(response);
@@ -229,7 +231,7 @@ export async function createDriveDirectory(config, {fetchImpl = fetch} = {}) {
         const child = await childNamed(name);
         if (child.mimeType === folderMime) throw new DOMException('Asset entry is not a file.','TypeMismatchError');
         const size = checkBlob(child);
-        if (!files.has(child.id)) files.set(child.id,remoteFile(child,size,request,resourceHeader(keys,child),readRanges,server));
+        if (!files.has(child.id)) files.set(child.id,remoteFile(child,size,request,resourceHeader(keys,child),readRanges,server,metadata.sharedRanges===true));
         return {kind:'file',name:child.name,async getFile() { return files.get(child.id); }};
       },
     };
@@ -267,11 +269,12 @@ function chunkQueue(readRange,start,end) {
     },
   };
 }
-function remoteFile(item, size, request, keys, readRanges, server) {
+function remoteFile(item, size, request, keys, readRanges, server, sharedRanges) {
   const readRange=(start,end)=>readRanges(readDirect,start,end);
   async function readDirect(start, end) {
     if (end <= start) return new Uint8Array();
-    return request('files/'+item.id,{alt:'media',supportsAllDrives:true},keys,async response => {
+    const sharedRead = server && sharedRanges;
+    return request(sharedRead?'read':'files/'+item.id,sharedRead?{}:{alt:'media',supportsAllDrives:true},keys,async response => {
       if (response.status !== 206) { await cancelBody(response); throw failure('Google Drive ignored the requested byte range. Use the Files picker with an offline copy.'); }
       const rangeHeader = response.headers.get('Content-Range');
       const contentRange = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(rangeHeader || '');
@@ -286,7 +289,7 @@ function remoteFile(item, size, request, keys, readRanges, server) {
         await cancelBody(response); throw failure('The asset source returned an incorrect range length. Retry the file.');
       }
       return readBody(response,end-start,true);
-    },`bytes=${start}-${end-1}`);
+    },`bytes=${start}-${end-1}`,sharedRead?item.id:undefined);
   }
   async function readSlice(start,end) {
     if (end-start > memoryLimit) throw failure('Remote text and in-memory reads are limited to 64 MiB. Stream this asset instead.',413);

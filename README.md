@@ -1,4 +1,4 @@
-# Grand V: folder and server player for GitHub Pages — v22
+# Grand V: folder and server player for GitHub Pages — v24
 
 This static website lets you choose this project's **extracted browser-game folder** or stream files from the game server as needed. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
 

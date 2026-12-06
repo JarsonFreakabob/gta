@@ -1,10 +1,20 @@
-# Grand V: folder and server player for GitHub Pages — v20
+# Grand V: folder and server player for GitHub Pages — v22
 
 This static website lets you choose this project's **extracted browser-game folder** or stream files from the game server as needed. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
 
 ## Stream from the PC (v20)
 
 Use **Stream from server** and the existing server password to load requested game-file chunks from the 1660 PC. Multiplayer connects directly to wss://72.80.69.98:19191/relay. Players need neither Tailscale nor Google sign-in for this source. See [direct hosting setup](./SERVER_SETUP.md) for ports, certificates, streaming behavior and operational limits.
+
+### Server loading options
+
+**Faster loading** is on by default for the supported server build. It reads ahead up to 32 MiB of startup chunks with two background lanes and at most four underlying IO transfers. The engine keeps its existing bounded memory cache. No full game installation is required. Local folders and unsupported engine builds keep prefetch and downloaded chunk caching off.
+
+**Keep downloaded chunks** is off by default. When enabled, a separate IndexedDB cache uses up to 1 GiB of device storage across cached server builds, removing older chunks as needed. It can be used independently of Faster loading. Chunks may be reused after refresh or a fresh server login only for the same server, build and manifest; passwords and session tokens are not part of the cache identity. A valid streaming connection is still required. Storage failures fall back to streaming.
+
+Loading preferences survive launcher refreshes and reconnects, including choices made before connecting. Play saves the current choices for that game session. Turning caching off stops disk-cache reads and writes and keeps existing downloaded chunks. To remove them, close all game tabs and use **Clear downloaded cache**. This action leaves game saves, folder connections and loading preferences untouched. Avoid clearing all site data if you need your saves.
+
+These options bound speculative downloads and allow repeat reads from device storage. Actual load time still depends on your device, connection and the server; no full-game speedup has been measured.
 
 ## Publish
 
@@ -53,7 +63,7 @@ Use the browser asset snapshot from https://github.com/gudeakhil/playgta5v2 and 
 
 The browser stores a read-only folder handle in IndexedDB. A service worker serves files under this website's `game/<session>/` routes, implements HTTP byte ranges and the game's batch endpoint, and adds the COOP/COEP headers required by shared WebAssembly memory. Only requested slices of large files are read. Runtime source responses adapt the engine's absolute asset URLs to the repository prefix without modifying your files. The bundled upstream support tools retain their controller and touch helpers.
 
-The adapter forces the existing `noStore` transport flag (and the Play button sets `nocache=1`) to avoid the engine duplicating local asset data into its own disk cache. Game saves still use the engine's browser storage. Do not clear site data if you need those saves. Moving to another domain changes the save-storage origin.
+The adapter forces the existing `noStore` transport flag (and the Play button sets `nocache=1`) to keep the upstream engine's disk cache disabled. The optional server chunk cache described above is separate and capped at 1 GiB. Local folder assets are never copied into it. Game saves still use the engine's browser storage. Do not clear site data if you need those saves. Moving to another domain changes the save-storage origin.
 
 Folder access may need to be granted again after restarting the browser. Use **Reconnect folder** or choose it again. **Disconnect folder** removes this site's saved handle, not local files or game saves. Close the game before switching folders; old game URLs stop working when a new folder is selected.
 

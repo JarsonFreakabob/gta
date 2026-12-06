@@ -1,6 +1,33 @@
-import {installFailureNotice} from './failure-ui.mjs?v=21';
+import {installFailureNotice} from './failure-ui.mjs?v=22';
+import {createStartupLoader, startupCacheDatabaseName} from './startup-loading.mjs?v=22';
 // Compatibility changes to the inspected GrandV browser build; local assets stay read-only.
-export function patchRuntime(source,path) {
+export function patchRuntime(source,path,loadingOptions={}) {
+ if(path==='b/8b0b5899ed/io_worker.js'&&(loadingOptions.fast || loadingOptions.cache)&&!source.includes('local-startup-loading-v1')) {
+  const options={fast:loadingOptions.fast===true,cache:loadingOptions.cache===true,namespace:loadingOptions.namespace,
+   expiresAt:loadingOptions.expiresAt,databaseName:loadingOptions.databaseName || startupCacheDatabaseName()};
+  const header='async function getMemBlock(id, block) {';
+  const network='let got = await fetchRange(f, block * MBS, block * MBS + data.length - 1, (chunk, at) => data.set(chunk, at));';
+  const initialization='async function init(m) {';
+  const manifest='files.forEach((f, i) => pathIndex.set(f.path, i));';
+  const bootset='if (sh && m.bootset && !m.record) prefetch(m.bootset);';
+  for(const anchor of [header,network,initialization,manifest,bootset]) {
+   if(source.split(anchor).length!==2)throw new Error('Unsupported IO worker: startup loading patch anchor changed');
+  }
+  source=source.replace(header,()=>`// local-startup-loading-v1\n${createStartupLoader.toString()}\nlet startupLoading=null;\nasync function getMemBlock(id, block, low = false) {`);
+  source=source.replace(network,()=>`const download = async () => {
+    const count = await fetchRange(f, block * MBS, block * MBS + data.length - 1, (chunk, at) => data.set(chunk, at), false, low, !low);
+    return data.subarray(0,count);
+   };
+   const bytes = startupLoading && !f.controlPatch ? await startupLoading.readBlock(f.path,block,data.length,download) : await download();
+   data.set(bytes);
+   let got = bytes.length;`);
+  source=source.replace(initialization,()=>initialization+'\n m={...m,noStore:true,ioParallel:4};');
+  source=source.replace(manifest,()=>manifest+`\n startupLoading=createStartupLoader({...${JSON.stringify(options)},manifest:j},{
+  files,pathIndex,readBlock:(id,block)=>getMemBlock(id,block,true),
+  fetchBootset:async name=>{const response=await fetchRetry(base+name,{cache:'no-store',priority:'low'});if(!response.ok)throw Error('Bootset unavailable');return response.json();}
+ });`);
+  source=source.replace(bootset,()=>bootset+'\n if (!sh && m.bootset && !m.record) void startupLoading.prefetch(m.bootset);');
+ }
  if(path==='b/8b0b5899ed/io_worker.js'&&!source.includes('local-reader-memory-refresh-v1')) {
   const anchor='const data = await getMemBlock(id, block);';
   if(source.split(anchor).length!==2)throw new Error('Unsupported IO worker: memory-refresh patch anchor changed');

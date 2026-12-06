@@ -1,14 +1,34 @@
-import {prepareMultiplayer} from './multiplayer.mjs?v=21';
-import {launchSettings} from './performance.mjs?v=21';
-import {readMount, saveMount} from './storage.mjs?v=21';
-import {findRoot, inspectRoot} from './folder.mjs?v=21';
-import {texturePolicy} from './textures.mjs?v=21';
-import {createDriveDirectory} from './drive.mjs?v=21';
-import {beginServerSession,disconnectServer,assertServerSession} from './server-auth.mjs?v=21';
+import {prepareMultiplayer} from './multiplayer.mjs?v=22';
+import {launchSettings} from './performance.mjs?v=22';
+import {readMount, saveMount} from './storage.mjs?v=22';
+import {findRoot, inspectRoot} from './folder.mjs?v=22';
+import {texturePolicy} from './textures.mjs?v=22';
+import {createDriveDirectory} from './drive.mjs?v=22';
+import {beginServerSession,disconnectServer,assertServerSession} from './server-auth.mjs?v=22';
+import {clearStartupCache} from './startup-loading.mjs?v=22';
 const remote=kind=>kind==='server';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
-let current, capabilitiesOK = false, busy = true, nativeBC = false;
+let current, remembered, capabilitiesOK = false, busy = true, nativeBC = false;
+const loadingPreferenceKey = 'gta-loading-preferences:' + base.pathname;
+const normalizeLoading = value => ({fast:typeof value?.fast === 'boolean' ? value.fast : true,cache:value?.cache === true});
+let loadingPreferences = normalizeLoading(), savedLoadingPreferences = false;
+try {
+  const stored = JSON.parse(localStorage.getItem(loadingPreferenceKey));
+  if (stored && typeof stored.fast === 'boolean' && typeof stored.cache === 'boolean') {
+    loadingPreferences = normalizeLoading(stored); savedLoadingPreferences = true;
+  }
+} catch {} // Storage restrictions must not prevent streaming.
+function supportsLoading(mount) { return mount?.kind === 'server' && mount.build === '8b0b5899ed'; }
+function mountLoading(mount) { return supportsLoading(mount) ? {...loadingPreferences} : {fast:false,cache:false}; }
+function rememberLoading() {
+  loadingPreferences = {fast:$('loading-fast').checked,cache:$('loading-cache').checked};
+  persistLoadingPreferences();
+}
+function persistLoadingPreferences() {
+  savedLoadingPreferences = true;
+  try { localStorage.setItem(loadingPreferenceKey,JSON.stringify(loadingPreferences)); } catch {}
+}
 function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
 async function stage(label, operation, timeout = 15000) {
   status(label + '...');
@@ -20,6 +40,17 @@ async function stage(label, operation, timeout = 15000) {
   } finally { clearTimeout(timer); }
 }
 function update() {
+  const source = current || remembered;
+  const loadingAvailable = !source || supportsLoading(source);
+  for (const [id,key] of [['loading-fast','fast'],['loading-cache','cache']]) {
+    $(id).disabled = busy || !loadingAvailable;
+    $(id).checked = loadingAvailable && loadingPreferences[key];
+  }
+  $('loading-clear').disabled = busy;
+  $('loading-info').textContent = source?.kind === 'local'
+    ? 'Local folders read directly from your files. Faster loading and downloaded chunk caching are off.'
+    : source && !loadingAvailable ? 'This engine build does not support faster loading or downloaded chunk caching.'
+    : 'Server streaming: Faster loading reads ahead up to 32 MiB of startup chunks. Keep downloaded chunks is optional and uses up to 1 GiB of device storage. No full installation is required.';
   const texture = texturePolicy(nativeBC,current?.bcFallback,$('texture-mode').value);
   $('play').disabled = busy || !capabilitiesOK || !current || !texture.allowed;
   $('texture-info').textContent = !current ? 'Auto uses native BC when available, otherwise the game’s existing local decoder.'
@@ -36,6 +67,19 @@ function update() {
   $('play').textContent = current?.kind === 'server' ? 'Play from server ↗' : 'Play from this folder ↗';
 }
 $('texture-mode').addEventListener('change', update);
+for (const id of ['loading-fast','loading-cache']) $(id).addEventListener('change', () => {
+  if (busy || ((current || remembered) && !supportsLoading(current || remembered))) return;
+  rememberLoading(); update();
+});
+$('loading-clear').addEventListener('click', async () => {
+  if (busy) return;
+  busy = true; update(); status('Clearing downloaded chunks. Close all game tabs first…');
+  try {
+    await clearStartupCache();
+    status('Downloaded cache cleared. Game saves and folder connections are untouched.');
+  } catch (error) { status(error.message, true); }
+  finally { busy = false; update(); }
+});
 const performanceKeys=['render','cores','texturequality','drawdistance','density','lodscale','shadows','postfx','reflectionquality','grassquality','low'];
 $('reset-performance').addEventListener('click',()=>{for(const key of performanceKeys)$('perf-'+key).value='';});
 async function connect(handle, kind = 'local') {
@@ -46,6 +90,7 @@ async function connect(handle, kind = 'local') {
     const info = await stage('Checking engine files and archive access', () => inspectRoot(root), timeout);
     const record = {id:crypto.randomUUID(), kind, name:root.name, ...info,
       ...(remote(kind) ? {drive:root.config} : {handle:root})};
+    record.loading = mountLoading(record);
     await saveMount(record);
     current = remembered = record;
     $('reconnect').hidden = true;
@@ -76,7 +121,6 @@ $('server-form').addEventListener('submit', async event => {
   } catch(error){status(error.message,true);}
   finally{busy=false;update();}
 });
-let remembered;
 $('reconnect').addEventListener('click', async () => {
   try {
     if(remembered.kind==='server'){
@@ -100,6 +144,9 @@ $('play').addEventListener('click', async () => {
   if (!current || !capabilitiesOK || !texturePolicy(nativeBC,current.bcFallback,$('texture-mode').value).allowed) return;
   try {
     if(current.kind==='server')assertServerSession(current.drive);
+    const record = {...current,loading:mountLoading(current)};
+    await saveMount(record);
+    current = remembered = record;
     if (!await prepareMultiplayer(current.build)) return;
     if (!remote(current.kind) && await current.handle.requestPermission({mode:'read'}) !== 'granted') throw new Error('Read permission is required. Reconnect the folder.');
     // noStore avoids duplicating already-local game archives into the engine's OPFS cache.
@@ -110,7 +157,7 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator)) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Service workers are required.', true); return;
   }
-  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=21', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=22', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
   await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {
@@ -150,6 +197,10 @@ async function boot() {
   remembered = await stage('Reading saved folder connection', () => readMount());
   if (remembered?.kind === 'drive') {
     await saveMount(null); remembered = null;
+  }
+  if (!savedLoadingPreferences && remembered?.kind === 'server' && remembered.loading) {
+    loadingPreferences = normalizeLoading(remembered.loading);
+    persistLoadingPreferences();
   }
   // Do not wake a cloud file provider while preparing the launcher.
   if (remembered) $('reconnect').hidden = false;

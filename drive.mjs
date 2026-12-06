@@ -1,7 +1,7 @@
-import {fileResponse} from './core.mjs?v=21';
-import {createRangeReader} from './range-reader.mjs?v=21';
-import {oauthOrigin,assertDriveSession} from './drive-auth.mjs?v=21';
-import {serverOrigin,assertServerSession} from './server-auth.mjs?v=21';
+import {fileResponse} from './core.mjs?v=22';
+import {createRangeReader} from './range-reader.mjs?v=22';
+import {oauthOrigin,assertDriveSession} from './drive-auth.mjs?v=22';
+import {serverOrigin,assertServerSession} from './server-auth.mjs?v=22';
 
 const identifier = /^[A-Za-z0-9_-]+$/;
 const folderMime = 'application/vnd.google-apps.folder';

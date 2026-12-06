@@ -7,11 +7,11 @@
   <meta name="description" content="Play the project's browser build using server streaming or your game folder.">
   <title>Grand V — Game Player</title>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs?v=21"></script>
+  <script type="module" src="./app.mjs?v=22"></script>
 </head>
 <body>
 <main>
-  <header><span class="brand">GRAND <b>V</b></span><span class="badge">FOLDER + SERVER - V21</span></header>
+  <header><span class="brand">GRAND <b>V</b></span><span class="badge">FOLDER + SERVER - V22</span></header>
   <section class="hero">
     <p class="eyebrow">YOUR FILES. IN YOUR BROWSER.</p>
     <h1>Choose your folder.<br><span>Start your game.</span></h1>
@@ -45,6 +45,14 @@
       <label for="texture-mode">Texture compression</label>
       <select id="texture-mode"><option value="auto">Auto · use fallback if needed</option><option value="force">Local decoding · force fallback</option><option value="off">Native BC only</option></select>
       <p id="texture-info" class="muted" aria-live="polite">Auto uses native BC when available, otherwise the game’s existing local decoder.</p>
+      <details id="loading-options" open>
+        <summary>Server loading</summary>
+        <label><input id="loading-fast" type="checkbox" checked disabled style="width:auto;padding:0;margin-right:8px" aria-describedby="loading-info">Faster loading</label>
+        <label><input id="loading-cache" type="checkbox" disabled style="width:auto;padding:0;margin-right:8px" aria-describedby="loading-info">Keep downloaded chunks</label>
+        <p id="loading-info" class="muted" aria-live="polite">Server streaming: Faster loading reads ahead up to 32 MiB of startup chunks. Keep downloaded chunks is optional and uses up to 1 GiB of device storage. No full installation is required.</p>
+        <div class="actions"><button id="loading-clear" type="button" class="secondary" disabled aria-describedby="loading-clear-info">Clear downloaded cache</button></div>
+        <p id="loading-clear-info" class="muted">Close all game tabs before clearing downloaded chunks. This clears only downloaded chunks; game saves and folder connections stay untouched. Turning caching off keeps existing chunks but stops using or adding them.</p>
+      </details>
       <div class="actions"><button id="play" disabled>Play from this folder <span aria-hidden="true">↗</span></button><button id="forget" class="quiet" hidden>Disconnect folder</button></div>
       <p class="muted">Newer builds open the GrandV launcher to choose Story or Sandbox. Saves stay in this browser. Close the game before switching folders.</p>
     </div>
@@ -59,7 +67,7 @@
     }
   },20000);
   </script>
-  <details><summary>Browser checks &amp; troubleshooting</summary><ul id="checks"></ul><p>Use desktop Chrome or Edge with hardware acceleration enabled. WebGPU, shared memory and WebAssembly memory64 are required. Native BC compression is optional when your asset build includes the local texture decoder. Firefox, Safari and mobile browsers are not supported by this launcher.</p><p>Choose the extracted browser build, not a normal GTA V installation or a ZIP. If loading fails, check that every release part was extracted and inspect the browser console for missing local files.</p><p>Only folder access is saved here. The game's own save/cache system uses browser storage; clearing site data can remove saves. Folder access is read-only.</p></details>
+  <details><summary>Browser checks &amp; troubleshooting</summary><ul id="checks"></ul><p>Use desktop Chrome or Edge with hardware acceleration enabled. WebGPU, shared memory and WebAssembly memory64 are required. Native BC compression is optional when your asset build includes the local texture decoder. Firefox, Safari and mobile browsers are not supported by this launcher.</p><p>Choose the extracted browser build, not a normal GTA V installation or a ZIP. If loading fails, check that every release part was extracted and inspect the browser console for missing local files.</p><p>Folder connections and loading preferences are saved here; downloaded chunk caching is optional. The game's save system uses separate browser storage. Clear downloaded cache leaves saves untouched, but clearing all site data can remove saves. Folder access is read-only.</p></details>
   <footer><a href="https://github.com/gudeakhil/playgta5v2" target="_blank" rel="noopener">Source project ↗</a><span>Unofficial launcher · Not affiliated with Rockstar Games</span></footer>
 </main>
 </body>

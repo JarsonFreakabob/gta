@@ -1,12 +1,13 @@
-import {loadRelay} from './relay-config.mjs?v=21';
-import {localAssetResponse} from './local-response.mjs?v=21';
-import {patchRuntime} from './runtime-patches.mjs?v=21';
-import {createLocalReader} from './local-reader.mjs?v=21';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=21';
-import {readMount} from './storage.mjs?v=21';
-import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=21';
+import {loadRelay} from './relay-config.mjs?v=22';
+import {localAssetResponse} from './local-response.mjs?v=22';
+import {patchRuntime} from './runtime-patches.mjs?v=22';
+import {createLocalReader} from './local-reader.mjs?v=22';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=22';
+import {readMount} from './storage.mjs?v=22';
+import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=22';
 
-import {assertServerSession} from './server-auth.mjs?v=21';
+import {assertServerSession, serverOrigin} from './server-auth.mjs?v=22';
+import {startupCacheDatabaseName} from './startup-loading.mjs?v=22';
 const remote=kind=>kind==='server';
 const scope = new URL(self.registration.scope).pathname;
 let relayOrigin='', relayChecked=0;
@@ -73,7 +74,11 @@ async function serveGame(request, url) {
       file = await assetFile(record, path);
     }
     if (/\.(?:html|js|mjs|css)$/.test(path) || path === '__support/') {
-      let source = rewriteSource(patchRuntime(await file.text(), path), mountPath, record.rootNames || []);
+      const loading = record.kind === 'server' && record.drive?.auth === 'server' && record.build === '8b0b5899ed'
+        ? {fast:record.loading?.fast !== false, cache:record.loading?.cache === true,
+          namespace:serverOrigin + '/assets/v1/|' + record.build, databaseName:startupCacheDatabaseName(), expiresAt:record.drive.expiresAt}
+        : {};
+      let source = rewriteSource(patchRuntime(await file.text(), path, loading), mountPath, record.rootNames || []);
       if (path.startsWith('__support/')) {
         source = source.replace(/(["'])\/(?=\?|["'])/g, '$1' + mountPath);
       }

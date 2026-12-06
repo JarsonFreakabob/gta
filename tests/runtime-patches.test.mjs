@@ -17,6 +17,20 @@ test('patch is scoped, idempotent and preserves unrelated source',()=>{
  const patched=patchRuntime(original,'b/8b0b5899ed/io_worker.js');
  assert.equal(patchRuntime(patched,'b/8b0b5899ed/io_worker.js'),patched);
 });
+test('startup loading refuses unknown worker anchors when enabled',()=>{
+ assert.throws(()=>patchRuntime(original,'b/8b0b5899ed/io_worker.js',{fast:true}),/startup.*anchor/i);
+ assert.equal(patchRuntime(original,'other/io_worker.js',{fast:true}),original);
+});
+test('actual external worker retains valid syntax and an idempotent startup patch',{skip:!process.env.GTA_IO_WORKER},()=>{
+ const external=readFileSync(process.env.GTA_IO_WORKER,'utf8');
+ const options={fast:true,cache:true,namespace:'fixture|8b0b5899ed',expiresAt:Date.now()+60000,databaseName:'fixture-cache'};
+ const patched=patchRuntime(external,'b/8b0b5899ed/io_worker.js',options);
+ new vm.Script(patched);
+ assert.equal(patchRuntime(patched,'b/8b0b5899ed/io_worker.js',options),patched);
+ const context=vm.createContext({importScripts(){},self:{postMessage(){}},BroadcastChannel:class{},performance,Map,Set,setTimeout,clearTimeout,setInterval(){}});
+ vm.runInContext(patched,context);
+ assert.equal(vm.runInContext('typeof createStartupLoader',context),'function');
+});
 test('game crash stops the progress timer and displays the first error safely',()=>{
  let listener,cleared=false;const label={textContent:''},pct={textContent:''};
  const source="const clientLog=q.get('clientlog')==='1';\nconst progressTimer = setInterval(() => {}, 200);";

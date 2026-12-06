@@ -21,6 +21,14 @@ The source is /srv/gta-assets/playgta5.com, copied from D:\GrandV-assets\mirror\
 
 Chunks are at most 4 MiB, with the launcher's existing bounded memory cache and overlapping reads. The server allows eight simultaneous transfers. Brief 503 responses retry up to four times within the original 30-second request deadline. Upload bandwidth is shared across players; a 20-player relay limit does not guarantee enough upload bandwidth for twenty simultaneous game loads. This is file streaming, not remote GPU/video streaming.
 
+### Loading preferences and device storage
+
+For the supported engine build, **Faster loading** defaults on and prefetches up to 32 MiB of startup chunks using two background lanes with at most four underlying IO transfers. Actual load time remains dependent on the device and shared upload connection. Unsupported builds and local-folder mounts disable this feature and downloaded chunk caching.
+
+**Keep downloaded chunks** defaults off and can be enabled independently. Its separate IndexedDB cache holds at most 1 GiB across server builds, evicting older chunks as needed. Cache identity includes the server, build and manifest content, so separate server logins can reuse valid chunks without sharing stale data between manifests. Expired connections must reconnect before cached data can be used. Passwords and tokens are not cache keys. Cache or quota failures fall back to streaming.
+
+The launcher remembers loading choices across refresh and reconnect, and saves the current options before starting Play. Disabling downloaded caching stops disk reads and writes without deleting existing chunks. Close all game tabs, then use **Clear downloaded cache** to remove only these chunks. Saves, folder connections and preferences are untouched; do not use browser-wide site-data clearing to manage this cache. No complete local installation is required, and neither setting changes the separate multiplayer password or direct relay endpoint.
+
 ## Deployment and renewal
 
 Service source: server-host/server.py and relay-server.py. Runtime paths: /home/john/.local/share/gta-assets and /home/john/.local/share/gta-relay. Each reads its own private-config.json containing its password under join_password, outside the public asset root. Changing the relay password does not change the streaming password. Never commit private-config.json, client.json, session tokens or certificate private keys.
@@ -34,3 +42,5 @@ If the public IP changes, update the trusted certificate, Nginx configuration, s
 ## Verification
 
 Run node --test tests/*.test.mjs. Browser tests are tests/drive-browser-smoke.cjs (set PLAYWRIGHT_MODULE; set ASSET_SOURCE=server for server mode). Run python -m unittest discover -s server-host -v with its requirements installed. The service's file-isolation tests must also pass on Linux before activation.
+
+Run node tests/startup-loading-browser.cjs with PLAYWRIGHT_MODULE set to verify the real browser cache, eviction, expiry, clearing, storage-failure fallback and bounded prefetch. Set GTA_IO_WORKER to the local b/8b0b5899ed/io_worker.js file to additionally exercise the patched game worker. Game assets are not part of the repository. These checks establish transport behavior, not a promised full-game loading-time reduction.

@@ -1,18 +1,10 @@
-# Grand V: folder, Google Drive and server player for GitHub Pages — v20
+# Grand V: folder and server player for GitHub Pages — v20
 
-This static website lets you choose this project's **extracted browser-game folder**, connect a shared Google Drive folder, or stream files from the game server as needed. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
+This static website lets you choose this project's **extracted browser-game folder** or stream files from the game server as needed. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
 
 ## Stream from the PC (v20)
 
 Use **Stream from server** and the existing server password to load requested game-file chunks from the 1660 PC. Multiplayer connects directly to wss://72.80.69.98:19191/relay. Players need neither Tailscale nor Google sign-in for this source. See [direct hosting setup](./SERVER_SETUP.md) for ports, certificates, streaming behavior and operational limits.
-
-## Google Drive (v19)
-
-V18 overlaps up to two 4 MiB chunks for large Drive reads, preserving byte order and stopping new chunks on cancellation. Streaming validates the first chunk before returning headers, then starts lookahead when the body is consumed. This extends V17's temporary 16 MiB range cache, duplicate sharing, nearby-range merging and four-request mount limit. Real Drive throughput could not be measured because live requests failed (including HTTP 403 without CORS headers); no full-game speedup is claimed. Reconnect after changing uploaded files.
-
-Use **Choose game folder** for Chromebook Files / Drive for desktop after making files available offline, including private folders. Or expand **Load from a Google Drive link** and paste a folder link your Google account can access. Click **Sign in with Google & connect** to authorize downloads through the OAuth server on the 1660 machine. No player API key is needed. The selected account must have access and be an approved test user. Google tokens stay on the server; the launcher uses a folder-scoped connection lasting up to one hour.
-
-See [Drive setup and troubleshooting](./DRIVE_SETUP.md) for sign-in, server configuration, resource keys and provider limitations. Disconnect removes saved connection information and leaves files and game saves intact. Controlled fixtures verify the transport; actual game/Chromebook testing requires the files, account and device.
 
 ## Publish
 

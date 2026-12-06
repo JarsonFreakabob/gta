@@ -27,33 +27,14 @@ test('saved Drive folder is not inspected automatically during startup',async()=
  assert.equal(r.completed,true);assert.equal(r.inspections,0);assert.equal(r.nodes.get('reconnect').hidden,false);assert.equal(r.nodes.get('choose').disabled,false);
 });
 
-test('saved legacy Drive mount reconnects through sign-in without sending the old key',async()=>{
- const drive={folderId:'shared-folder',apiKey:'browser-key'};
- const r=await run({record:{kind:'drive',name:'Drive game',drive},driveRoot:{name:'Drive game',config:drive},inspectInfo:{build:'test',bcFallback:true}});
- assert.equal(r.completed,true);
- await r.nodes.get('reconnect').handlers.click();
- assert.equal(r.saved.length,0);
- assert.equal(r.signins[0].folderId,'shared-folder');
- assert.equal(r.signins[0].apiKey,undefined);
+test('removed Drive connections are cleared without inspecting files or signing in',async()=>{
+ const r=await run({record:{kind:'drive',name:'Old Drive game',drive:{auth:'oauth',folderId:'folder',sessionToken:'old-token'}}});
+ assert.equal(r.completed,true);assert.equal(r.inspections,0);assert.equal(r.signins.length,0);
+ assert.deepEqual(r.saved,[null]);assert.equal(r.nodes.get('reconnect').hidden,true);
+ assert.equal(r.nodes.get('choose').disabled,false);assert.equal(r.nodes.get('server-connect').disabled,false);
+ assert.equal(r.nodes.has('drive-form'),false);assert.match(r.nodes.get('status').textContent,/stream from the server/);
 });
 
-test('Drive button starts Google sign-in rather than attempting an anonymous connection',async()=>{
- const r=await run({driveRoot:{name:'Shared game'},inspectInfo:{build:'test',bcFallback:true}});
- assert.equal(r.nodes.get('drive-connect').disabled,false);
- await r.nodes.get('drive-form').handlers.submit({preventDefault(){}});
- assert.equal(r.saved.length,0);
- assert.equal(r.signins[0].folderId,'drive-folder');assert.equal(r.signins[0].apiKey,undefined);
-});
-
-test('successful OAuth callback validates and saves an authenticated mount',async()=>{
- const authResult={folderId:'folder',auth:'oauth',sessionToken:'s'.repeat(43),expiresAt:Date.now()+3600000};
- const r=await run({authResult,driveRoot:{name:'Signed-in game'},inspectInfo:{build:'test',bcFallback:true}});
- assert.equal(r.nodes.get('choose').disabled,false);
- assert.equal(r.nodes.get('drive-connect').disabled,false);
- assert.equal(r.saved[0].drive.sessionToken,authResult.sessionToken);
- assert.equal(r.saved[0].drive.apiKey,undefined);
- assert.match(r.nodes.get('status').textContent,/ready/i);
-});
 test('GPU detection timeout is reported instead of an endless preparing message',async()=>{
  const r=await run({gpuHang:true});assert.equal(r.completed,true);assert.match(r.nodes.get('status').textContent,/timed out/i);
 });

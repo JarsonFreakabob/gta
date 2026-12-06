@@ -15,7 +15,7 @@ Nginx routes /relay to 127.0.0.1:8012 and /assets/v1/ to 127.0.0.1:8015. These b
 
 ## Play without a full download
 
-On GitHub Pages, expand **Stream from server**, enter the server password, connect, then use Play. The game executes on the player's device. Requested file chunks download during play; no full installation is required up front. Existing local-folder and Google Drive options remain available.
+On GitHub Pages, expand **Stream from server**, enter the server password, connect, then use Play. The game executes on the player's device. Requested file chunks download during play; no full installation is required up front. Local-folder loading also remains available.
 
 The source is /srv/gta-assets/playgta5.com, copied from D:\GrandV-assets\mirror\playgta5.com. The service cannot serve arbitrary disk paths. It uses opaque file IDs and refuses symlinks and changed files. Browser sessions last six hours; reconnect with the password after expiry or a service restart. Passwords are not stored in browser storage. Disconnect invalidates the streaming session without deleting saves.
 

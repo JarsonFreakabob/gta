@@ -4,25 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0b1211">
-  <meta name="description" content="Play the project's browser build using server streaming, your game folder, or a shared Google Drive folder.">
+  <meta name="description" content="Play the project's browser build using server streaming or your game folder.">
   <title>Grand V — Game Player</title>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs?v=20"></script>
+  <script type="module" src="./app.mjs?v=21"></script>
 </head>
 <body>
 <main>
-  <header><span class="brand">GRAND <b>V</b></span><span class="badge">FOLDER + DRIVE + SERVER - V20</span></header>
+  <header><span class="brand">GRAND <b>V</b></span><span class="badge">FOLDER + SERVER - V21</span></header>
   <section class="hero">
     <p class="eyebrow">YOUR FILES. IN YOUR BROWSER.</p>
     <h1>Choose your folder.<br><span>Start your game.</span></h1>
-    <p class="intro">Connect this project's extracted GTA browser assets from the game server, your computer, or a shared Google Drive folder. Game files are read as you play.</p>
+    <p class="intro">Connect this project's extracted GTA browser assets from the game server or your computer. Game files are read as you play.</p>
   </section>
   <section class="panel" aria-labelledby="folder-heading">
     <div class="step">01</div><div class="content">
       <h2 id="folder-heading">Connect your game files</h2>
       <p>Select <code>GrandV-assets</code>, its parent <code>gta</code> folder, or the inner <code>mirror/playgta5.com</code> folder. Both the newer GrandV launcher and older browser builds are supported.</p>
       <div class="actions"><button id="choose" disabled>Choose game folder</button><button id="reconnect" class="secondary" hidden>Reconnect folder</button></div>
-      <p class="muted">Chromebook: select your folder in the Files app. For files stored in Google Drive, mark the folder <strong>Available offline</strong> and wait for downloads to finish before selecting it. To stream directly, use a shared folder link below.</p>
+      <p class="muted">Chromebook: select your downloaded game folder in the Files app. To play without downloading the full game first, use Stream from server below.</p>
       <details id="server-source">
         <summary>Stream from server</summary>
         <p>Read game files directly from the 1660 server as you play. Use the same password as multiplayer.</p>
@@ -32,27 +32,6 @@
           <div class="actions"><button id="server-connect" type="submit" disabled>Connect to server</button></div>
         </form>
         <p class="muted">The connection lasts up to six hours. The launcher does not save your password. Reconnect if the connection expires or the server restarts. Streaming speed depends on the server’s upload connection and the number of players.</p>
-      </details>
-      <details id="drive-source">
-        <summary>Load from a Google Drive link</summary>
-        <p>Use a folder containing the extracted game files, with the original folders and filenames intact. Sign in with a Google account that can download it. ZIP files must be extracted first.</p>
-        <form id="drive-form">
-          <label for="drive-link">Google Drive folder link</label>
-          <input id="drive-link" type="text" inputmode="url" required placeholder="https://drive.google.com/drive/folders/…" autocomplete="off" spellcheck="false">
-          <p id="drive-availability" class="muted" aria-live="polite">Preparing Google Drive access…</p>
-          <div class="actions"><button id="drive-connect" type="submit" disabled>Sign in with Google &amp; connect</button></div>
-        </form>
-        <details id="drive-setup"><summary>Folder sharing &amp; troubleshooting</summary>
-          <ol>
-            <li>Use an account that has access to the folder, with downloads allowed. Google authorization currently runs in testing mode; accounts must be added as test users by the site owner.</li>
-            <li>Paste the full folder link, including any <code>resourcekey</code>, sign in, then press Play. Google requests read/download access to your Drive; the game connection is limited to the folder you select.</li>
-            <li>Wait for every release part to finish uploading. Preserve the extracted folders and original filenames.</li>
-          </ol>
-          <p>The folder connection is saved in this browser for up to one hour. Reconnect when it expires or the server restarts. Disconnect removes the game connection. Game files stay on Drive and requested parts pass through the 1660 server. Google tokens stay on that server. Google download limits and connection speed can interrupt playback.</p>
-          <p>On devices using Tailscale, your browser may require Local network access permission for this site to reach the 1660 server.</p>
-          <p><a href="https://1660-super-pc.taila0c968.ts.net/" target="_blank" rel="noopener noreferrer">Test server connection ↗</a></p>
-          <p><a href="https://github.com/JarsonFreakabob/gta/blob/main/DRIVE_SETUP.md" target="_blank" rel="noopener noreferrer">Full setup and troubleshooting ↗</a></p>
-        </details>
       </details>
       <p id="folder" class="muted">No folder connected</p>
     </div>

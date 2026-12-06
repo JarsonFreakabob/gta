@@ -4,7 +4,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const serverMode=process.env.ASSET_SOURCE==='server';
+const serverMode=process.env.ASSET_SOURCE!=='drive';
 const repo = path.join(__dirname,'..');
 const files = {
   'index.html': `<!doctype html><html><head><title>Drive game fixture</title></head><body><pre id="result">Running</pre><script>

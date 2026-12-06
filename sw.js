@@ -1,14 +1,13 @@
-import {loadRelay} from './relay-config.mjs?v=20';
-import {localAssetResponse} from './local-response.mjs?v=20';
-import {patchRuntime} from './runtime-patches.mjs?v=20';
-import {createLocalReader} from './local-reader.mjs?v=20';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=20';
-import {readMount} from './storage.mjs?v=20';
-import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=20';
-import {assertDriveSession} from './drive-auth.mjs?v=20';
+import {loadRelay} from './relay-config.mjs?v=21';
+import {localAssetResponse} from './local-response.mjs?v=21';
+import {patchRuntime} from './runtime-patches.mjs?v=21';
+import {createLocalReader} from './local-reader.mjs?v=21';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=21';
+import {readMount} from './storage.mjs?v=21';
+import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=21';
 
-import {assertServerSession} from './server-auth.mjs?v=20';
-const remote=kind=>kind==='drive'||kind==='server';
+import {assertServerSession} from './server-auth.mjs?v=21';
+const remote=kind=>kind==='server';
 const scope = new URL(self.registration.scope).pathname;
 let relayOrigin='', relayChecked=0;
 async function currentRelayOrigin(){
@@ -44,7 +43,7 @@ async function serveGame(request, url) {
     pathParts(path);
     const record = await readMount();
     if (!record || record.id !== id) return errorResponse(410, 'Folder disconnected or changed. Return to ' + scope + ' and select it again.');
-    if(record.kind==='drive')assertDriveSession(record.drive);
+    if(record.kind==='drive')return errorResponse(410, 'Google Drive loading has been removed. Return to ' + scope + ' and choose a local folder or stream from the server.');
     if(record.kind==='server')assertServerSession(record.drive);
     if (!remote(record.kind) && await record.handle.queryPermission({mode:'read'}) !== 'granted') {
       return errorResponse(403, 'Folder permission expired. Return to ' + scope + ' and reconnect the folder.');

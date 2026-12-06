@@ -297,3 +297,101 @@ test('Drive folder parsing accepts supported Google links and refuses foreign or
     assert.throws(() => parseDriveFolder(input), /folder|Drive|Google/i, input);
   }
 });
+
+test('server adapter preserves streaming, pagination, and cache with no Google requests or password persistence',async()=>{
+ const source=fixture({'data/archive.bin':'0123456789'},{pageSize:1});let requests=0;
+ const config={folderId:'root',auth:'server',sessionToken:'s'.repeat(43),expiresAt:Date.now()+6*3600000,password:'discard',origin:'https://evil.example'};
+ const root=await drive.createDriveDirectory(config,{fetchImpl:async(input,init)=>{
+  requests++;const url=new URL(input),headers=new Headers(init.headers);
+  assert.equal(url.origin,'https://72.80.69.98:19191');assert.ok(url.pathname.startsWith('/assets/v1/files'));
+  assert.equal(url.searchParams.has('key'),false);assert.equal(headers.has('X-Goog-Drive-Resource-Keys'),false);
+  assert.equal(headers.get('Authorization'),'Bearer '+config.sessionToken);
+  assert.ok(!url.href.includes(config.sessionToken));
+  // Reuse the fixture's directory tree while checking the server wire contract above.
+  url.protocol='https:';url.host='www.googleapis.com';url.port='';url.pathname=url.pathname.replace('/assets/v1/','/drive/v3/');url.searchParams.set('key','test-api-key');
+  headers.set('X-Goog-Drive-Resource-Keys',[...source.nodes.values()].map(n=>n.id+'/'+n.resourceKey).join(','));
+  return source.fetchImpl(url.href,{...init,headers});
+ }});
+ assert.equal(root.config.auth,'server');assert.equal(root.config.password,undefined);assert.equal(root.config.origin,undefined);
+ const file=await fileAt(root,'data/archive.bin');
+ assert.equal(await file.slice(2,6).text(),'2345');const count=requests;
+ assert.equal(await file.slice(2,6).text(),'2345');assert.equal(requests,count);
+ assert.equal(await (await batchResponse([['archive.bin',1,3],['archive.bin',8,99]],()=>file)).text(),'12389');
+});
+test('server expiry fails before network access and server failures have server-specific advice',async()=>{
+ const config={auth:'server',folderId:'root',sessionToken:'s'.repeat(43),expiresAt:0};
+ await assert.rejects(()=>drive.createDriveDirectory(config,{fetchImpl:()=>assert.fail('expired request')}),e=>e.status===401&&/server/i.test(e.message));
+ for(const status of [401,403,404,429])await assert.rejects(()=>drive.createDriveDirectory({...config,expiresAt:Date.now()+3600000},{fetchImpl:async()=>new Response(null,{status})}),e=>e.status===status&&/server/i.test(e.message)&&!/Google/.test(e.message));
+});
+
+
+const serverConfig=()=>({auth:'server',folderId:'root',sessionToken:'s'.repeat(43),expiresAt:Date.now()+3600000});
+function quickRetryClock(t){
+ const original=globalThis.setTimeout,delays=[];let deadline;
+ t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>{
+  if(ms===30000){deadline=fn;return original(fn,ms,...args);}
+  if(ms>=250){delays.push(ms);return original(fn,0,...args);}
+  return original(fn,ms,...args);
+ });
+ return {delays,expire:()=>deadline()};
+}
+test('server 503 retry honors Retry-After and preserves the exact successful byte range',async t=>{
+ const clock=quickRetryClock(t);let attempts=0,cancelled=false;
+ const fileNode={id:'archive',name:'archive.bin',mimeType:'application/octet-stream',size:'10'};
+ const root=await drive.createDriveDirectory(serverConfig(),{fetchImpl:async(input,init)=>{
+  const url=new URL(input);
+  if(url.pathname.endsWith('/root'))return Response.json({id:'root',name:'Game',mimeType:folderMime});
+  if(!url.searchParams.has('alt'))return Response.json({files:[fileNode]});
+  attempts++;assert.equal(new Headers(init.headers).get('Range'),'bytes=2-5');
+  if(attempts===1)return new Response(new ReadableStream({cancel(){cancelled=true}}),{status:503,headers:{'Retry-After':'1'}});
+  return new Response('2345',{status:206,headers:{'Content-Range':'bytes 2-5/10','Content-Length':'4'}});
+ }});
+ assert.equal(await (await fileAt(root,'archive.bin')).slice(2,6).text(),'2345');
+ assert.equal(attempts,2);assert.equal(cancelled,true);assert.equal(clock.delays.length,1);assert.ok(clock.delays[0]>=1000&&clock.delays[0]<=1250);
+});
+test('sustained server 503 stops after four retries with bounded Retry-After delays',async t=>{
+ const clock=quickRetryClock(t);let attempts=0;
+ await assert.rejects(()=>drive.createDriveDirectory(serverConfig(),{fetchImpl:async()=>{attempts++;return new Response(null,{status:503,headers:{'Retry-After':'999999'}})}}),e=>e.status===503);
+ assert.equal(attempts,5);assert.equal(clock.delays.length,4);assert.ok(clock.delays.every(ms=>ms>=5000&&ms<=5250));
+});
+test('server 503 backoff grows without Retry-After while Google Drive still fails immediately',async t=>{
+ const clock=quickRetryClock(t);let serverAttempts=0,driveAttempts=0;
+ await assert.rejects(()=>drive.createDriveDirectory(serverConfig(),{fetchImpl:async()=>{serverAttempts++;return new Response(null,{status:503})}}),e=>e.status===503);
+ assert.equal(serverAttempts,5);for(const [i,ms] of clock.delays.entries())assert.ok(ms>=250*2**i&&ms<=250*2**i+250);
+ await assert.rejects(()=>drive.createDriveDirectory({folderId:'root',apiKey:'test-api-key'},{fetchImpl:async()=>{driveAttempts++;return new Response(null,{status:503,headers:{'Retry-After':'1'}})}}),e=>e.status===503);
+ assert.equal(driveAttempts,1);
+});
+test('server retry shares the original deadline and aborts an in-flight second attempt',async t=>{
+ const clock=quickRetryClock(t);let attempts=0,firstSignal;
+ await assert.rejects(()=>drive.createDriveDirectory(serverConfig(),{fetchImpl:async(_,init)=>{
+  attempts++;if(attempts===1){firstSignal=init.signal;return new Response(null,{status:503,headers:{'Retry-After':'1'}});}
+  assert.equal(init.signal,firstSignal);
+  return new Promise((resolve,reject)=>{init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true});clock.expire();});
+ }}),e=>e.status===504&&/timed out/.test(e.message));
+ assert.equal(attempts,2);assert.equal(firstSignal.aborted,true);
+});
+test('deadline aborts a server retry wait without sending another request',async t=>{
+ const original=globalThis.setTimeout;let deadline,attempts=0;
+ t.mock.method(globalThis,'setTimeout',(fn,ms,...args)=>{if(ms===30000){deadline=fn;return original(fn,ms,...args);}if(ms>=250){queueMicrotask(deadline);return original(fn,5000,...args);}return original(fn,ms,...args);});
+ await assert.rejects(()=>drive.createDriveDirectory(serverConfig(),{fetchImpl:async()=>{attempts++;return new Response(null,{status:503,headers:{'Retry-After':'1'}})}}),e=>e.status===504);
+ assert.equal(attempts,1);
+});
+
+
+test('server retries stop immediately on authentication failure or invalid partial bytes',async t=>{
+ const clock=quickRetryClock(t);
+ for(const mode of ['auth','bytes']){
+  let attempts=0;
+  const root=await drive.createDriveDirectory(serverConfig(),{fetchImpl:async(input)=>{
+   const url=new URL(input);
+   if(url.pathname.endsWith('/root'))return Response.json({id:'root',name:'Game',mimeType:folderMime});
+   if(!url.searchParams.has('alt'))return Response.json({files:[{id:'archive',name:'archive.bin',mimeType:'application/octet-stream',size:'10'}]});
+   attempts++;
+   if(attempts===1)return new Response(null,{status:503,headers:{'Retry-After':'1'}});
+   return mode==='auth'?new Response(null,{status:401}):new Response('2',{status:206,headers:{'Content-Range':'bytes 2-5/10','Content-Length':'4'}});
+  }});
+  const file=await fileAt(root,'archive.bin');
+  await assert.rejects(()=>file.slice(2,6).text(),e=>e.status===(mode==='auth'?401:502));assert.equal(attempts,2);
+ }
+ assert.equal(clock.delays.length,2);
+});

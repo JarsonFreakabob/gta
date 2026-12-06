@@ -1,0 +1,36 @@
+# Direct multiplayer and PC-hosted streaming (V20)
+
+The public server is https://72.80.69.98:19191. Players do not need Tailscale or Google sign-in for this source. The same join password protects multiplayer and server-streamed assets.
+
+## Router and services
+
+| Public port | Protocol | Destination | Purpose |
+| --- | --- | --- | --- |
+| 19191 | TCP | 192.168.1.156:19191 | HTTPS asset streaming and secure WebSocket multiplayer |
+| 80 | TCP | 192.168.1.156:80 | HTTPS certificate issuance and renewal only |
+
+No UDP forwarding is needed for this application. Preserve the server's Ethernet LAN address, 192.168.1.156. Tailscale can remain installed for administration; gameplay uses the direct public endpoint.
+
+Nginx routes /relay to 127.0.0.1:8012 and /assets/v1/ to 127.0.0.1:8015. These backend ports are not router forwards. /health checks Nginx only. The existing Google OAuth service on 8014 is separate.
+
+## Play without a full download
+
+On GitHub Pages, expand **Stream from server**, enter the server password, connect, then use Play. The game executes on the player's device. Requested file chunks download during play; no full installation is required up front. Existing local-folder and Google Drive options remain available.
+
+The source is /srv/gta-assets/playgta5.com, copied from D:\GrandV-assets\mirror\playgta5.com. The service cannot serve arbitrary disk paths. It uses opaque file IDs and refuses symlinks and changed files. Browser sessions last six hours; reconnect with the password after expiry or a service restart. Passwords are not stored in browser storage. Disconnect invalidates the streaming session without deleting saves.
+
+Chunks are at most 4 MiB, with the launcher's existing bounded memory cache and overlapping reads. The server allows eight simultaneous transfers. Brief 503 responses retry up to four times within the original 30-second request deadline. Upload bandwidth is shared across players; a 20-player relay limit does not guarantee enough upload bandwidth for twenty simultaneous game loads. This is file streaming, not remote GPU/video streaming.
+
+## Deployment and renewal
+
+Service source: server-host/server.py and relay-server.py. Runtime paths: /home/john/.local/share/gta-assets and /home/john/.local/share/gta-relay. Both read the existing private join-password configuration outside the public asset root. Never commit private-config.json, client.json, session tokens or certificate private keys.
+
+Deployment templates are in server-host/deploy/. The assets unit is server-host/gta-assets.service. Nginx uses /etc/letsencrypt/live/gta-direct-ip/fullchain.pem and privkey.pem. Certbot is isolated in /opt/gta-certbot; the IP certificate uses the shortlived profile. gta-cert-renew.timer checks twice daily and the executable renewal-hooks/deploy/gta-nginx hook tests and reloads Nginx after renewal. Keep port80 forwarded so renewal can succeed.
+
+Use systemctl status nginx gta-assets.service gta-relay-direct.service and systemctl list-timers gta-cert-renew.timer to check services. The old user gta-relay.service tunnel publisher must remain disabled after direct cutover, or it can overwrite relay.json. Do not disable the separate Google OAuth service when changing multiplayer.
+
+If the public IP changes, update the trusted certificate, Nginx configuration, serverOrigin in server-auth.mjs, the exact relay allowlist, and relay.json, then republish Pages. If the LAN address changes, update both router forwards. Use authenticated download tests and a WSS password check to verify a deployment; TLS health alone is insufficient.
+
+## Verification
+
+Run node --test tests/*.test.mjs. Browser tests are tests/drive-browser-smoke.cjs (set PLAYWRIGHT_MODULE; set ASSET_SOURCE=server for server mode). Run python -m unittest discover -s server-host -v with its requirements installed. The service's file-isolation tests must also pass on Linux before activation.

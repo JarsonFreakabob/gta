@@ -1,10 +1,12 @@
-import {prepareMultiplayer} from './multiplayer.mjs?v=19';
-import {launchSettings} from './performance.mjs?v=19';
-import {readMount, saveMount} from './storage.mjs?v=19';
-import {findRoot, inspectRoot} from './folder.mjs?v=19';
-import {texturePolicy} from './textures.mjs?v=19';
-import {parseDriveFolder, createDriveDirectory} from './drive.mjs?v=19';
-import {beginDriveSignIn,completeDriveSignIn,disconnectDrive,assertDriveSession} from './drive-auth.mjs?v=19';
+import {prepareMultiplayer} from './multiplayer.mjs?v=20';
+import {launchSettings} from './performance.mjs?v=20';
+import {readMount, saveMount} from './storage.mjs?v=20';
+import {findRoot, inspectRoot} from './folder.mjs?v=20';
+import {texturePolicy} from './textures.mjs?v=20';
+import {parseDriveFolder, createDriveDirectory} from './drive.mjs?v=20';
+import {beginDriveSignIn,completeDriveSignIn,disconnectDrive,assertDriveSession} from './drive-auth.mjs?v=20';
+import {beginServerSession,disconnectServer,assertServerSession} from './server-auth.mjs?v=20';
+const remote=kind=>kind==='drive'||kind==='server';
 const $ = id => document.getElementById(id);
 const base = new URL('./', import.meta.url);
 let current, capabilitiesOK = false, busy = true, nativeBC = false;
@@ -28,11 +30,13 @@ function update() {
   $('choose').disabled = busy || !window.showDirectoryPicker || !crossOriginIsolated;
   $('drive-connect').disabled = busy || !crossOriginIsolated;
   $('drive-link').disabled = busy;
+  $('server-connect').disabled = busy || !crossOriginIsolated;
+  $('server-password').disabled = busy;
   $('forget').hidden = !current && !remembered;
   $('forget').disabled = busy;
   $('reconnect').disabled = busy;
-  $('folder').textContent = current ? `Connected: ${current.name} · ${current.kind === 'drive' ? 'Google Drive · ' : ''}read-only` : remembered ? `Saved folder: ${remembered.name}. Reconnect to check access.` : 'No folder connected';
-  $('play').textContent = current?.kind === 'drive' ? 'Play from Google Drive ↗' : 'Play from this folder ↗';
+  $('folder').textContent = current ? `Connected: ${current.name} · ${current.kind === 'server' ? 'Server · ' : current.kind === 'drive' ? 'Google Drive · ' : ''}read-only` : remembered ? `Saved folder: ${remembered.name}. Reconnect to check access.` : 'No folder connected';
+  $('play').textContent = current?.kind === 'server' ? 'Play from server ↗' : current?.kind === 'drive' ? 'Play from Google Drive ↗' : 'Play from this folder ↗';
 }
 $('texture-mode').addEventListener('change', update);
 const performanceKeys=['render','cores','texturequality','drawdistance','density','lodscale','shadows','postfx','reflectionquality','grassquality','low'];
@@ -40,15 +44,15 @@ $('reset-performance').addEventListener('click',()=>{for(const key of performanc
 async function connect(handle, kind = 'local') {
   busy = true; update(); status('Checking the game folder and engine files…');
   try {
-    const timeout = kind === 'drive' ? 60000 : 30000;
+    const timeout = remote(kind) ? 60000 : 30000;
     const root = await stage('Finding the game folder', () => findRoot(handle), timeout);
     const info = await stage('Checking engine files and archive access', () => inspectRoot(root), timeout);
     const record = {id:crypto.randomUUID(), kind, name:root.name, ...info,
-      ...(kind === 'drive' ? {drive:root.config} : {handle:root})};
+      ...(remote(kind) ? {drive:root.config} : {handle:root})};
     await saveMount(record);
     current = remembered = record;
     $('reconnect').hidden = true;
-    status(capabilitiesOK ? kind === 'drive' ? 'Google Drive ready. Press Play to stream your game files.' : 'Folder ready. Press Play to start reading assets locally.' : 'Folder connected. Resolve the browser checks below before playing.', !capabilitiesOK);
+    status(capabilitiesOK ? remote(kind) ? `${kind === 'server' ? 'Server' : 'Google Drive'} ready. Press Play to stream your game files.` : 'Folder ready. Press Play to start reading assets locally.' : 'Folder connected. Resolve the browser checks below before playing.', !capabilitiesOK);
   } catch (error) { status(error.message, true); }
   finally { busy = false; update(); }
 }
@@ -57,10 +61,11 @@ $('choose').addEventListener('click', async () => {
   catch (error) { if (error.name !== 'AbortError') status(error.message, true); }
 });
 async function connectDrive(config) {
+  const server=config.auth==='server';
   busy = true; update();
   try {
-    const root = await stage('Connecting to Google Drive', () => createDriveDirectory(config), 30000);
-    await connect(root, 'drive');
+    const root = await stage(server?'Connecting to game server':'Connecting to Google Drive', () => createDriveDirectory(config), 30000);
+    await connect(root, server?'server':'drive');
   } catch (error) { status(error.message, true); }
   finally { busy = false; update(); }
 }
@@ -73,9 +78,24 @@ $('drive-form').addEventListener('submit', async event => {
   } catch (error) { status(error.message, true); }
   finally {busy=false;update();}
 });
+$('server-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if(busy)return;
+  const password=$('server-password').value;
+  $('server-password').value='';
+  try {
+    busy=true;update();status('Connecting to game server…');
+    await connectDrive(await beginServerSession(password));
+  } catch(error){status(error.message,true);}
+  finally{busy=false;update();}
+});
 let remembered;
 $('reconnect').addEventListener('click', async () => {
   try {
+    if(remembered.kind==='server'){
+      $('server-source').open=true;$('server-password').value='';$('server-password').focus();
+      status('Enter the server password to reconnect your saved game folder.');return;
+    }
     if (remembered.kind === 'drive') {
       const {folderId,resourceKey}=remembered.drive;
       await beginDriveSignIn({folderId,...(resourceKey?{resourceKey}:{})});return;
@@ -88,7 +108,7 @@ $('forget').addEventListener('click', async () => {
   try {
     const config=(current||remembered)?.drive;
     await saveMount(null);current=remembered=null;$('reconnect').hidden=true;update();
-    await disconnectDrive(config);
+    if(config?.auth==='server')await disconnectServer(config);else await disconnectDrive(config);
     status('Folder disconnected. Your local files and browser saves have not been deleted.');
   }
   catch (error) { status(error.message, true); }
@@ -97,8 +117,9 @@ $('play').addEventListener('click', async () => {
   if (!current || !capabilitiesOK || !texturePolicy(nativeBC,current.bcFallback,$('texture-mode').value).allowed) return;
   try {
     if(current.kind==='drive')assertDriveSession(current.drive);
+    if(current.kind==='server')assertServerSession(current.drive);
     if (!await prepareMultiplayer(current.build)) return;
-    if (current.kind !== 'drive' && await current.handle.requestPermission({mode:'read'}) !== 'granted') throw new Error('Read permission is required. Reconnect the folder.');
+    if (!remote(current.kind) && await current.handle.requestPermission({mode:'read'}) !== 'granted') throw new Error('Read permission is required. Reconnect the folder.');
     // noStore avoids duplicating already-local game archives into the engine's OPFS cache.
     location.href = new URL(`game/${current.id}/${current.entryPage || "index.html"}?${launchSettings($('preset').value,Object.fromEntries(performanceKeys.map(key=>[key,$('perf-'+key).value])))}&nocache=1&bcfallback=${$('texture-mode').value}`, base).href;
   } catch (error) { status(error.message, true); }
@@ -107,7 +128,7 @@ async function boot() {
   if (!isSecureContext || !('serviceWorker' in navigator)) {
     status('Open this website over HTTPS in desktop Chrome or Edge. Service workers are required.', true); return;
   }
-  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=19', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
+  await stage('Registering local file support', () => navigator.serviceWorker.register(new URL('sw.js?v=20', base), {scope:base.pathname, type:'module', updateViaCache:'none'}));
   await stage('Activating local file support', () => navigator.serviceWorker.ready);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve, reject) => {

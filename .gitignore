@@ -3,3 +3,7 @@
 /oauth-server/client.json
 /oauth-server/.venv/
 /oauth-server/__pycache__/
+/server-host/__pycache__/
+/server-host/.venv/
+/server-host/private-config.json
+/.superpowers/

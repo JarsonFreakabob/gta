@@ -1,0 +1,23 @@
+[Unit]
+Description=GTA read-only game asset service
+After=network.target
+
+[Service]
+Type=simple
+User=john
+Group=john
+WorkingDirectory=/home/john/.local/share/gta-assets
+ExecStart=/home/john/.local/share/gta-assets/.venv/bin/python /home/john/.local/share/gta-assets/server.py --root /srv/gta-assets/playgta5.com --password-config /home/john/.local/share/gta-relay/private-config.json --port 8015
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

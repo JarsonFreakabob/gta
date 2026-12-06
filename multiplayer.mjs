@@ -1,4 +1,4 @@
-import {loadRelay} from './relay-config.mjs?v=19';
+import {loadRelay} from './relay-config.mjs?v=20';
 let RELAY='';
 const panel=document.createElement('details');
 panel.innerHTML=`<summary>Public multiplayer (20-player relay)</summary><p>One shared server; a join password is required. Choose Sandbox in the game launcher.</p><label><input id="relay-enabled" type="checkbox"> Enable multiplayer</label><label>Room <input id="relay-room" value="gta" readonly maxlength="32"></label><label>Join password <input id="relay-password" type="password" autocomplete="current-password"></label><p>Relay: <code id="relay-address">Waiting for server address</code></p>`;

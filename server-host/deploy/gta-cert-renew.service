@@ -1,0 +1,5 @@
+[Unit]
+Description=Renew GTA direct IP HTTPS certificate
+[Service]
+Type=oneshot
+ExecStart=/opt/gta-certbot/bin/certbot renew --quiet

@@ -1,6 +1,10 @@
-# Grand V: folder and Google Drive player for GitHub Pages — v19
+# Grand V: folder, Google Drive and server player for GitHub Pages — v20
 
-This static website lets you choose this project's **extracted browser-game folder** or connect a shared Google Drive folder and play with files read as needed. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
+This static website lets you choose this project's **extracted browser-game folder**, connect a shared Google Drive folder, or stream files from the game server as needed. Game assets are not included in this ZIP, uploaded to GitHub, or copied wholesale into browser storage. No local server is needed when using the published site.
+
+## Stream from the PC (v20)
+
+Use **Stream from server** and the existing server password to load requested game-file chunks from the 1660 PC. Multiplayer connects directly to wss://72.80.69.98:19191/relay. Players need neither Tailscale nor Google sign-in for this source. See [direct hosting setup](./SERVER_SETUP.md) for ports, certificates, streaming behavior and operational limits.
 
 ## Google Drive (v19)
 

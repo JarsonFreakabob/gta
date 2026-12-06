@@ -1,12 +1,14 @@
-import {loadRelay} from './relay-config.mjs?v=19';
-import {localAssetResponse} from './local-response.mjs?v=19';
-import {patchRuntime} from './runtime-patches.mjs?v=19';
-import {createLocalReader} from './local-reader.mjs?v=19';
-import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=19';
-import {readMount} from './storage.mjs?v=19';
-import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=19';
-import {assertDriveSession} from './drive-auth.mjs?v=19';
+import {loadRelay} from './relay-config.mjs?v=20';
+import {localAssetResponse} from './local-response.mjs?v=20';
+import {patchRuntime} from './runtime-patches.mjs?v=20';
+import {createLocalReader} from './local-reader.mjs?v=20';
+import {isolationHeaders, pathParts, rewriteSource, mimeType, fileResponse, batchResponse} from './core.mjs?v=20';
+import {readMount} from './storage.mjs?v=20';
+import {createDriveDirectory, driveAssetResponse} from './drive.mjs?v=20';
+import {assertDriveSession} from './drive-auth.mjs?v=20';
 
+import {assertServerSession} from './server-auth.mjs?v=20';
+const remote=kind=>kind==='drive'||kind==='server';
 const scope = new URL(self.registration.scope).pathname;
 let relayOrigin='', relayChecked=0;
 async function currentRelayOrigin(){
@@ -21,7 +23,7 @@ let readerId, reader;
 function assetFile(record, path) {
   if (readerId !== record.id) {
     readerId = record.id;
-    reader = record.kind === 'drive' ? createDriveDirectory(record.drive).then(root => createLocalReader(root)) : Promise.resolve(createLocalReader(record.handle));
+    reader = remote(record.kind) ? createDriveDirectory(record.drive).then(root => createLocalReader(root)) : Promise.resolve(createLocalReader(record.handle));
     const pending = reader;
     pending.catch(() => { if (reader === pending) readerId = null; });
   }
@@ -43,7 +45,8 @@ async function serveGame(request, url) {
     const record = await readMount();
     if (!record || record.id !== id) return errorResponse(410, 'Folder disconnected or changed. Return to ' + scope + ' and select it again.');
     if(record.kind==='drive')assertDriveSession(record.drive);
-    if (record.kind !== 'drive' && await record.handle.queryPermission({mode:'read'}) !== 'granted') {
+    if(record.kind==='server')assertServerSession(record.drive);
+    if (!remote(record.kind) && await record.handle.queryPermission({mode:'read'}) !== 'granted') {
       return errorResponse(403, 'Folder permission expired. Return to ' + scope + ' and reconnect the folder.');
     }
     if (path.startsWith('userdata/') || path.startsWith('__lan/') || path.startsWith('__local/')) {
@@ -82,7 +85,7 @@ async function serveGame(request, url) {
       file = new Blob([source]);
     }
     const type = mimeType(path === '__support/' ? 'index.html' : path);
-    const response = file.kind === 'drive' ? await driveAssetResponse(file, request, type) : await localAssetResponse(file, request, type, record.kind !== 'drive' && path.startsWith('data/') ? async () => {
+    const response = file.kind === 'drive' ? await driveAssetResponse(file, request, type) : await localAssetResponse(file, request, type, !remote(record.kind) && path.startsWith('data/') ? async () => {
       // Bypass cached handles for one fresh provider snapshot; never fabricate missing bytes.
       const parts=pathParts(path); let directory=record.handle;
       for(const part of parts.slice(0,-1))directory=await directory.getDirectoryHandle(part);

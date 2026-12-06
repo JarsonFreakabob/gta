@@ -37,7 +37,7 @@ jobs:
           const path = require('node:path');
           const siteDir = path.join(process.env.RUNNER_TEMP, 'gta-pages');
           fs.mkdirSync(siteDir, { recursive: true });
-          const excluded = new Set(['.git', '.github', 'tests', 'oauth-server', 'drive-config.json']);
+          const excluded = new Set(['.git', '.github', '.superpowers', 'tests', 'oauth-server', 'server-host', 'drive-config.json']);
           for (const name of fs.readdirSync('.')) {
             if (!excluded.has(name)) {
               fs.cpSync(name, path.join(siteDir, name), { recursive: true });

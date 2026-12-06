@@ -1,6 +1,8 @@
 export function validateRelay(value){
  const url=new URL(value);
- if(url.protocol!=='wss:'||url.username||url.password||url.port||url.pathname!=='/relay'||url.search||url.hash||!/^[-a-z0-9]+\.trycloudflare\.com$/.test(url.hostname))throw new Error('Invalid Cloudflare relay address');
+ const direct=url.href==='wss://72.80.69.98:19191/relay';
+ const legacy=!url.port&&/^[-a-z0-9]+\.trycloudflare\.com$/.test(url.hostname);
+ if(url.protocol!=='wss:'||url.username||url.password||url.pathname!=='/relay'||url.search||url.hash||(!direct&&!legacy))throw new Error('Invalid relay address');
  return url.href;
 }
 export async function loadRelay(fetcher=fetch){
